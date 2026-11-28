@@ -1,0 +1,56 @@
+import 'package:flutter/widgets.dart' show ValueNotifier;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/auth/auth_controller.dart';
+import '../features/auth/login_page.dart';
+import '../features/shell/app_shell.dart';
+import '../features/shell/coming_soon_page.dart';
+
+/// 登录守卫 + 五分区底部导航路由。
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier(0);
+  ref.listen(authControllerProvider, (prev, next) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    initialLocation: '/board',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final auth = ref.read(authControllerProvider);
+      // 启动会话校验中：不重定向（冷启动短暂显示占位页）。
+      if (auth.isLoading && !auth.hasValue) return null;
+      final loggedIn = auth.hasValue && auth.value != null;
+      final atLogin = state.matchedLocation == '/login';
+      if (!loggedIn && !atLogin) return '/login';
+      if (loggedIn && atLogin) return '/board';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (_, _) => const LoginPage(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppShell(shell: shell),
+        branches: [
+          _branch('/board', '首页', '今日看板：值日生 / 课程 / 考勤 / 每日寄语'),
+          _branch('/homework', '作业', '作业布置与未交名单'),
+          _branch('/exams', '成绩', '考试管理与成绩四件套'),
+          _branch('/messages', '消息', '班级聊天与家长留言'),
+          _branch('/me', '我的', '学生管理 / 值日表 / 设置'),
+        ],
+      ),
+    ],
+  );
+});
+
+StatefulShellBranch _branch(String path, String title, String detail) =>
+    StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: path,
+          builder: (_, _) => ComingSoonPage(title: title, detail: detail),
+        ),
+      ],
+    );
