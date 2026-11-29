@@ -107,7 +107,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   M3EButton.icon(
                     onPressed: _busy ? null : _submit,
                     enabled: !_busy,
-                    size: M3EButtonSize.xl,
+                    size: M3EButtonSize.md,
                     icon: _busy
                         ? const SizedBox(
                             width: 18,
