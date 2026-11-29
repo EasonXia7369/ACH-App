@@ -56,7 +56,7 @@ class ExamsRepository {
   Future<void> delete(int classId, int examId) =>
       _dio.delete('/api/classes/$classId/exams/$examId');
 
-  /// 录分是全量替换：提交前必须攒齐整张矩阵。
+  /// 录分是全量替换：提交前必须攒齐整张矩阵（分数 + 可选班名/校名排名）。
   Future<void> saveScores(
     int classId,
     int examId,
@@ -72,6 +72,8 @@ class ExamsRepository {
                 'student_id': row.studentId,
                 'subject': e.key,
                 'score': e.value,
+                'class_rank': ?row.classRanks[e.key],
+                'school_rank': ?row.schoolRanks[e.key],
               },
         ],
       },

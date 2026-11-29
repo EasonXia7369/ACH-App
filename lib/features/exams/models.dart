@@ -159,10 +159,17 @@ class ExamDetail {
       );
 }
 
-/// 录分行：score null = 缺考（服务端不写入）。
+/// 录分行：score null = 缺考（服务端不写入）；班名/校名排名可空。
 class ScoreRow {
-  const ScoreRow({required this.studentId, required this.scores});
+  const ScoreRow({
+    required this.studentId,
+    required this.scores,
+    this.classRanks = const {},
+    this.schoolRanks = const {},
+  });
 
   final int studentId;
   final Map<String, int?> scores;
+  final Map<String, int?> classRanks;
+  final Map<String, int?> schoolRanks;
 }

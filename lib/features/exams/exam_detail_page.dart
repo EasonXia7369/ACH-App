@@ -566,7 +566,9 @@ class ScoreEntryPage extends ConsumerStatefulWidget {
 }
 
 class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
-  final _cells = <int, Map<String, TextEditingController>>{};
+  /// studentId → subject → (分数, 班名, 校名) 控制器三元组。
+  final _cells =
+      <int, Map<String, (TextEditingController, TextEditingController, TextEditingController)>>{};
   bool _busy = false;
 
   void _init(ExamDetail d) {
@@ -574,16 +576,24 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
     for (final s in d.students.where((s) => s.active)) {
       _cells[s.id] = {
         for (final sub in d.exam.subjects)
-          sub.subject: TextEditingController(
-            text: s.scores[sub.subject] == null
-                ? ''
-                : '${s.scores[sub.subject]}',
+          sub.subject: (
+            TextEditingController(
+              text: s.scores[sub.subject] == null
+                  ? ''
+                  : '${s.scores[sub.subject]}',
+            ),
+            TextEditingController(
+              text: '${s.ranks[sub.subject]?['class'] ?? ''}',
+            ),
+            TextEditingController(
+              text: '${s.ranks[sub.subject]?['school'] ?? ''}',
+            ),
           ),
       };
     }
   }
 
-  /// AI 粘贴导入：解析成绩单文本 → 核对 → 回填单元格（不自动提交）。
+  /// AI 粘贴导入：解析成绩单文本 → 核对 → 回填单元格（含排名，不自动提交）。
   Future<void> _aiImport(ExamDetail d) async {
     final ctrl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -596,7 +606,8 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '粘贴原始成绩单文本（Excel/表格文字均可），AI 解析后按姓名匹配学生。',
+                '粘贴原始成绩单文本（Excel/表格文字均可），AI 解析后按姓名匹配学生；'
+                '含班名/校名排名的列会一并回填。',
                 style: Theme.of(dialogContext).textTheme.bodySmall,
               ),
               const SizedBox(height: 10),
@@ -645,10 +656,14 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
             final row = byId[e.key];
             if (row == null) continue;
             for (final sub in d.exam.subjects) {
-              final score = row.scores[sub.subject];
               final cell = e.value[sub.subject];
               if (cell == null) continue;
-              cell.text = score == null ? '' : '$score';
+              final score = row.scores[sub.subject];
+              cell.$1.text = score == null ? '' : '$score';
+              final classRank = row.classRanks[sub.subject];
+              cell.$2.text = classRank == null ? '' : '$classRank';
+              final schoolRank = row.schoolRanks[sub.subject];
+              cell.$3.text = schoolRank == null ? '' : '$schoolRank';
             }
           }
         });
@@ -723,8 +738,10 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
   @override
   void dispose() {
     for (final m in _cells.values) {
-      for (final c in m.values) {
-        c.dispose();
+      for (final triple in m.values) {
+        triple.$1.dispose();
+        triple.$2.dispose();
+        triple.$3.dispose();
       }
     }
     super.dispose();
@@ -739,7 +756,7 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
         title: const Text('确认提交？'),
         content: const Text(
           '录分是全量替换：提交后会覆盖这场考试的全部成绩'
-          '（留空的科目记为缺考）。',
+          '（留空的科目记为缺考；排名留空则不写）。',
         ),
         actions: [
           TextButton(
@@ -762,12 +779,20 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
           studentId: e.key,
           scores: {
             for (final entry in e.value.entries)
-              entry.key: int.tryParse(entry.value.text.trim()),
+              entry.key: int.tryParse(entry.value.$1.text.trim()),
+          },
+          classRanks: {
+            for (final entry in e.value.entries)
+              entry.key: int.tryParse(entry.value.$2.text.trim()),
+          },
+          schoolRanks: {
+            for (final entry in e.value.entries)
+              entry.key: int.tryParse(entry.value.$3.text.trim()),
           },
         ),
     ];
     try {
-      // 撤销快照：保存前的完整旧分数矩阵。
+      // 撤销快照：保存前的完整旧分数矩阵（含排名）。
       final oldRows = <ScoreRow>[
         for (final s in d.students)
           ScoreRow(
@@ -775,21 +800,29 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
             scores: {
               for (final sub in d.exam.subjects) sub.subject: s.scores[sub.subject],
             },
+            classRanks: {
+              for (final sub in d.exam.subjects)
+                sub.subject: s.ranks[sub.subject]?['class'],
+            },
+            schoolRanks: {
+              for (final sub in d.exam.subjects)
+                sub.subject: s.ranks[sub.subject]?['school'],
+            },
           ),
       ];
       await ref
           .read(examsRepositoryProvider)
           .saveScores(cls.id, d.exam.id, rows);
       ref.read(undoManagerProvider.notifier).push(
-        '${d.exam.name} · 录分',
-        () async {
-          await ref
-              .read(examsRepositoryProvider)
-              .saveScores(cls.id, d.exam.id, oldRows);
-          ref.invalidate(examDetailProvider(d.exam.id));
-        },
-        kind: 'exam',
-      );
+            '${d.exam.name} · 录分',
+            () async {
+              await ref
+                  .read(examsRepositoryProvider)
+                  .saveScores(cls.id, d.exam.id, oldRows);
+              ref.invalidate(examDetailProvider(d.exam.id));
+            },
+            kind: 'exam',
+          );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('成绩已保存')));
@@ -841,7 +874,7 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               Text(
-                '${d.exam.name} · ${todayString() == d.exam.day ? '今日' : d.exam.day}',
+                '${d.exam.name} · ${d.exam.day} · 每科三格：分 / 班名 / 校名（排名可留空）',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
@@ -859,31 +892,81 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
                             style: Theme.of(context).textTheme.titleSmall,
                           ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final sub in d.exam.subjects)
-                                SizedBox(
-                                  width: 130,
-                                  child: TextField(
-                                    controller: _cells[s.id]![sub.subject],
-                                    decoration: InputDecoration(
-                                      isDense: true,
-                                      labelText: '${sub.subject}/${sub.full}',
-                                      border: const OutlineInputBorder(),
+                          for (final sub in d.exam.subjects)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 52,
+                                    child: Text(
+                                      sub.subject,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge,
                                     ),
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(),
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(
-                                        RegExp(r'^\d{0,4}$'),
-                                      ),
-                                    ],
                                   ),
-                                ),
-                            ],
-                          ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller:
+                                          _cells[s.id]![sub.subject]!.$1,
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        labelText: '分/${sub.full}',
+                                        border: const OutlineInputBorder(),
+                                      ),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(),
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp(r'^\d{0,4}$'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  SizedBox(
+                                    width: 74,
+                                    child: TextField(
+                                      controller:
+                                          _cells[s.id]![sub.subject]!.$2,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        labelText: '班名',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(),
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp(r'^\d{0,4}$'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  SizedBox(
+                                    width: 74,
+                                    child: TextField(
+                                      controller:
+                                          _cells[s.id]![sub.subject]!.$3,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        labelText: '校名',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(),
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.allow(
+                                          RegExp(r'^\d{0,4}$'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ),

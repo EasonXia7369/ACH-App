@@ -144,6 +144,18 @@ class _DayCard extends ConsumerWidget {
     if (detail == null) return;
     final students = detail.students.where((s) => s.active).toList();
     final selected = <int>{for (final m in members) m.studentId};
+    // 角色输入：每个学生一个可选文本（扫地/倒垃圾等），空=无角色。
+    final roleCtrls = <int, TextEditingController>{
+      for (final s in students)
+        s.id: TextEditingController(
+          text: members
+              .where((m) => m.studentId == s.id)
+              .map((m) => m.role ?? '')
+              .firstOrNull
+              ?.trim() ??
+          '',
+        ),
+    };
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -175,7 +187,7 @@ class _DayCard extends ConsumerWidget {
                 child: ListView(
                   controller: scrollController,
                   children: [
-                    for (final s in students)
+                    for (final s in students) ...[
                       CheckboxListTile(
                         value: selected.contains(s.id),
                         onChanged: (v) => setSheetState(() {
@@ -183,6 +195,19 @@ class _DayCard extends ConsumerWidget {
                         }),
                         title: Text('${s.seq}. ${s.name}'),
                       ),
+                      if (selected.contains(s.id))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(48, 0, 16, 8),
+                          child: TextField(
+                            controller: roleCtrls[s.id],
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              labelText: '角色（可选，如：扫地）',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -210,13 +235,19 @@ class _DayCard extends ConsumerWidget {
 
     final cls = ref.read(currentClassProvider);
     if (cls == null) return;
+    String? roleOf(int studentId) {
+      final text = roleCtrls[studentId]?.text.trim() ?? '';
+      return text.isEmpty ? null : text;
+    }
+
     final newMembers = [
-      for (final m in members)
-        if (selected.contains(m.studentId)) m,
       for (final s in students)
-        if (selected.contains(s.id) &&
-            !members.any((m) => m.studentId == s.id))
-          DutyMember(studentId: s.id, name: s.name),
+        if (selected.contains(s.id))
+          DutyMember(
+            studentId: s.id,
+            name: s.name,
+            role: roleOf(s.id),
+          ),
     ];
     try {
       final oldMembers = List<DutyMember>.from(members);
