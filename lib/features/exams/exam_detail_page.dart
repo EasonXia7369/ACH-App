@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,10 +32,27 @@ class ExamDetailPage extends ConsumerWidget {
         title: const Text('考试详情'),
         actions: [
           switch (detail) {
-            AsyncData(:final value) => IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: '编辑考试',
-                onPressed: () => _editExam(context, ref, value),
+            AsyncData(:final value) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.trending_up),
+                    tooltip: '历次趋势',
+                    onPressed: () => context.push('/exams/trend'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_note),
+                    tooltip: '录分',
+                    onPressed: () => context
+                        .push('/exams/detail/${value.exam.id}/entry')
+                        .then((_) => ref.invalidate(examDetailProvider(examId))),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: '编辑考试',
+                    onPressed: () => _editExam(context, ref, value),
+                  ),
+                ],
               ),
             _ => const SizedBox.shrink(),
           },
@@ -63,31 +82,6 @@ class ExamDetailPage extends ConsumerWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: M3EButton.icon(
-                        onPressed: () => context
-                            .push('/exams/detail/${d.exam.id}/entry')
-                            .then(
-                              (_) => ref.invalidate(examDetailProvider(examId)),
-                            ),
-                        icon: const Icon(Icons.edit),
-                        label: const Text('录分'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: M3EButton.icon(
-                        onPressed: () => context.push('/exams/trend'),
-                        icon: const Icon(Icons.trending_up),
-                        label: const Text('历次趋势'),
-                        style: M3EButtonStyle.outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
                 if (aiStatus.value == true)
                   _AiSummaryCard(examId: examId),
                 _StatsSection(stats: d.stats, subjects: d.exam.subjects),
@@ -288,7 +282,11 @@ class _StatsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final names = ['总分', for (final s in subjects) s.subject];
-    final fulls = {'总分': null, for (final s in subjects) s.subject: s.full};
+    final fulls = <String, int?>{'总分': null, for (final s in subjects) s.subject: s.full};
+    // 条形占比基准：总分用全场最大满分，各科用各自满分。
+    final maxFull = subjects.isEmpty
+        ? 100
+        : subjects.map((s) => s.full).reduce((a, b) => a > b ? a : b);
 
     return M3ECard(
       child: Padding(
@@ -296,32 +294,59 @@ class _StatsSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('统计', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 10),
+            Row(
+              children: [
+                Text('科目表现', style: Theme.of(context).textTheme.titleMedium),
+                const Spacer(),
+                Text(
+                  '均分占比 · 及格 / 优秀',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             for (final name in names)
               if (stats[name] != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
                     children: [
-                      SizedBox(
-                        width: 52,
-                        child: Text(
-                          name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 46,
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              '${stats[name]!.avg.toStringAsFixed(1)}'
+                              '${fulls[name] == null ? '' : '/${fulls[name]}'}'
+                              ' · 及格 ${stats[name]!.passRate.toStringAsFixed(0)}%'
+                              '${stats[name]!.absent > 0 ? ' · 缺考 ${stats[name]!.absent}' : ''}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        ],
                       ),
-                      // 服务端 passRate/excellentRate 已是百分数（93.9 = 93.9%），
-                      // 不要再乘 100；文字用 Expanded 允许换行避免横向溢出。
-                      Expanded(
-                        child: Text(
-                          '均分 ${stats[name]!.avg.toStringAsFixed(1)}'
-                          '${fulls[name] == null ? '' : '/${fulls[name]}'}'
-                          ' · 及格 ${stats[name]!.passRate.toStringAsFixed(0)}%'
-                          ' · 优秀 ${stats[name]!.excellentRate.toStringAsFixed(0)}%'
-                          '${stats[name]!.absent > 0 ? ' · 缺考 ${stats[name]!.absent}' : ''}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: ((stats[name]!.avg /
+                                      (fulls[name] ?? maxFull)))
+                                  .clamp(0.0, 1.0),
+                          minHeight: 7,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.surfaceContainerHighest,
+                          valueColor: AlwaysStoppedAnimation(
+                            Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -343,47 +368,118 @@ class _StudentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final subjectChips = <String>[];
+    for (final e in student.scores.entries) {
+      subjectChips.add(e.value == null ? '${e.key} 缺' : '${e.key} ${e.value}');
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: M3ECard(
-        child: ListTile(
-          leading: SizedBox(
-            width: 32,
-            child: Text(
-              student.rank == null ? '-' : '${student.rank}',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colorScheme.primary,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // 名次徽章
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withValues(alpha: .1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      student.rank == null ? '-' : '${student.rank}',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.primary.withValues(alpha: .9),
+                      ),
+                    ),
                   ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          title: Text('${student.seq}. ${student.name}'),
-          subtitle: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final e in student.scores.entries)
-                M3EChip(
-                  label: e.value == null
-                      ? '${e.key} 缺考'
-                      : '${e.key} ${e.value}',
-                  type: e.value == null
-                      ? M3EChipType.input
-                      : M3EChipType.assist,
-                ),
-            ],
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                student.total == null ? '-' : '${student.total}',
-                style: Theme.of(context).textTheme.titleMedium,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${student.seq}. ${student.name}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${subjectChips.take(3).join(' · ')}'
+                          '${subjectChips.length > 3 ? ' …' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  // 总分大数字
+                  Text(
+                    student.total == null ? '-' : '${student.total}',
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
-              IconButton(
-                icon: const Icon(Icons.comment_outlined),
-                tooltip: 'AI 点评',
-                onPressed: () => _showComment(context),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 5,
+                children: [
+                  GestureDetector(
+                    onTap: () => _showComment(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withValues(alpha: .1),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'AI 点评',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.primary.withValues(alpha: .9),
+                        ),
+                      ),
+                    ),
+                  ),
+                  for (final c in subjectChips)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: colorScheme.outlineVariant),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        c,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
