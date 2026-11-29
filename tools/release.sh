@@ -69,13 +69,13 @@ CREATE_RES="$(curl -s -X POST \
   --data-binary @"$BODY_FILE" \
   "https://api.github.com/repos/$REPO/releases")"
 rm -f "$BODY_FILE"
-RELEASE_ID="$(echo "$CREATE_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*')"
+RELEASE_ID="$(echo "$CREATE_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*' || true)"
 if [ -z "$RELEASE_ID" ] && echo "$CREATE_RES" | grep -q "already_exists"; then
   # Release 已存在：按 tag 找回 id，仅补传 APK
   echo "→ Release 已存在，复用…"
   TAG_RES="$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
     "https://api.github.com/repos/$REPO/releases/tags/v$VERSION")"
-  RELEASE_ID="$(echo "$TAG_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*')"
+  RELEASE_ID="$(echo "$TAG_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*' || true)"
 fi
 [ -n "$RELEASE_ID" ] || { echo "✗ Release 创建失败"; echo "$CREATE_RES" | head -8; exit 1; }
 
