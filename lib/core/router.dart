@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_page.dart';
+import '../features/board/board_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/coming_soon_page.dart';
 
@@ -34,7 +35,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(shell: shell),
         branches: [
-          _branch('/board', '首页', '今日看板：值日生 / 课程 / 考勤 / 每日寄语'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/board',
+                builder: (_, _) => const BoardPage(),
+              ),
+            ],
+          ),
           _branch('/homework', '作业', '作业布置与未交名单'),
           _branch('/exams', '成绩', '考试管理与成绩四件套'),
           _branch('/messages', '消息', '班级聊天与家长留言'),

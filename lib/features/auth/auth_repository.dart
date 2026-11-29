@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/json.dart';
 import '../../core/api/models.dart';
 
 class AuthRepository {
@@ -48,9 +49,6 @@ class AuthRepository {
     }
   }
 }
-
-Map<String, dynamic> asMap(dynamic data) =>
-    Map<String, dynamic>.from(data as Map);
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(ref.watch(dioProvider)),
