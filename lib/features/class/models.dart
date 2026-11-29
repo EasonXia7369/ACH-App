@@ -45,18 +45,21 @@ class StudentBrief {
     required this.name,
     required this.seq,
     this.active = true,
+    this.studentNo,
   });
 
   final int id;
   final String name;
   final int seq;
   final bool active;
+  final String? studentNo;
 
   factory StudentBrief.fromJson(Map<String, dynamic> json) => StudentBrief(
         id: (json['id'] as num).toInt(),
         name: json['name'] as String,
         seq: json['seq'] as int? ?? 0,
         active: json['active'] as bool? ?? true,
+        studentNo: json['student_no'] as String?,
       );
 }
 

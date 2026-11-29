@@ -5,12 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_page.dart';
 import '../features/board/board_page.dart';
+import '../features/duty/duty_page.dart';
 import '../features/exams/exam_detail_page.dart';
 import '../features/exams/exams_page.dart';
 import '../features/homework/homework_page.dart';
 import '../features/leaves/leaves_page.dart';
+import '../features/me/me_page.dart';
+import '../features/messages/messages_page.dart';
 import '../features/shell/app_shell.dart';
-import '../features/shell/coming_soon_page.dart';
+import '../features/students/students_page.dart';
 
 /// 登录守卫 + 五分区底部导航路由。
 final routerProvider = Provider<GoRouter>((ref) {
@@ -79,8 +82,22 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          _branch('/messages', '消息', '班级聊天与家长留言'),
-          _branch('/me', '我的', '学生管理 / 值日表 / 设置'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/messages',
+                builder: (_, _) => const MessagesPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/me',
+                builder: (_, _) => const MePage(),
+              ),
+            ],
+          ),
         ],
       ),
       // 请假审批：低频操作，全屏路由（看板顶栏进入）。
@@ -88,16 +105,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/leaves',
         builder: (_, _) => const LeavesPage(),
       ),
+      GoRoute(
+        path: '/students',
+        builder: (_, _) => const StudentsPage(),
+      ),
+      GoRoute(
+        path: '/duty',
+        builder: (_, _) => const DutyPage(),
+      ),
     ],
   );
 });
 
-StatefulShellBranch _branch(String path, String title, String detail) =>
-    StatefulShellBranch(
-      routes: [
-        GoRoute(
-          path: path,
-          builder: (_, _) => ComingSoonPage(title: title, detail: detail),
-        ),
-      ],
-    );
+// 底部导航五个分区全部接入真实页面；占位组件保留给后续新板块预览。
