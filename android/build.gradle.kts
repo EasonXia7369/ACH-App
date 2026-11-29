@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // 国内镜像优先，google()/mavenCentral() 兜底
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/central")
         google()
         mavenCentral()
     }
