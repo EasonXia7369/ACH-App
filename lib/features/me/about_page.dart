@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/constants.dart';
+import '../../core/update/update_service.dart';
+import '../../core/update/update_sheet.dart';
 import '../me/account_repository.dart';
 
 /// 关于页：品牌 / 版本 / 后端健康。
@@ -61,6 +63,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             title: const Text('版本'),
             trailing: Text(_version),
           ),
+          _UpdateCheckTile(currentVersion: _version),
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: const Text('后端服务'),
@@ -88,6 +91,69 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// 关于页「检查更新」条：显示远端版本状态，点开更新抽屉。
+class _UpdateCheckTile extends ConsumerWidget {
+  const _UpdateCheckTile({required this.currentVersion});
+
+  final String currentVersion;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final latest = ref.watch(latestInfoProvider);
+    final hasUpdate = ref.watch(hasUpdateProvider);
+
+    return ListTile(
+      leading: const Icon(Icons.system_update_outlined),
+      title: Row(
+        children: [
+          const Text('检查更新'),
+          const SizedBox(width: 8),
+          if (hasUpdate)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '新 v${latest.value?.version ?? ''}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onPrimary,
+                ),
+              ),
+            ),
+        ],
+      ),
+      subtitle: Text(
+        latest.isLoading
+            ? '检查中…'
+            : latest.value == null
+                ? '检查失败（网络不可用）'
+                : hasUpdate
+                    ? latest.value!.notes.isEmpty
+                        ? '发现新版本'
+                        : latest.value!.notes
+                    : '已是最新版本',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: latest.isLoading
+          ? null
+          : () {
+              if (hasUpdate) {
+                showUpdateSheet(context, ref);
+              } else {
+                ref.invalidate(latestInfoProvider);
+              }
+            },
     );
   }
 }

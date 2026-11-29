@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/update/update_service.dart';
+import '../../core/update/update_sheet.dart';
 import '../messages/messages_repository.dart';
 import 'undo_bar.dart';
 
@@ -64,6 +66,7 @@ class AppShell extends ConsumerWidget {
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const _UpdateBanner(),
           const UndoBar(),
           M3ENavigationBar(
             selectedIndex: shell.currentIndex,
@@ -99,6 +102,67 @@ class AppShell extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// 应用更新横幅：有新版本且未被跳过时显示，可「跳过此版本」。
+class _UpdateBanner extends ConsumerWidget {
+  const _UpdateBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final show = ref.watch(showUpdateBannerProvider);
+    if (!show) return const SizedBox.shrink();
+    final latest = ref.watch(latestInfoProvider).value;
+    if (latest == null) return const SizedBox.shrink();
+
+    return Material(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        child: Row(
+          children: [
+            Icon(
+              Icons.system_update,
+              size: 18,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '新版本 v${latest.version} 可更新'
+                '${latest.notes.isEmpty ? '' : '：${latest.notes}'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref
+                  .read(skippedVersionProvider.notifier)
+                  .skip(latest.version),
+              child: const Text('跳过'),
+            ),
+            TextButton(
+              onPressed: () => showUpdateSheet(context, ref),
+              child: const Text('更新'),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: () => ref
+                  .read(skippedVersionProvider.notifier)
+                  .skip(latest.version),
+            ),
+          ],
+        ),
       ),
     );
   }
