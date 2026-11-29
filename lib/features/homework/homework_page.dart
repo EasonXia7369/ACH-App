@@ -85,7 +85,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     setState(() => _busy = true);
     try {
       // 撤销快照：改动科目的旧内容（空串=清空）。
-      final dataBefore = ref.read(homeworkDayProvider(_dayStr)).valueOrNull;
+      final dataBefore = ref.read(homeworkDayProvider(_dayStr)).value;
       final snapshot = <String, String>{
         for (final subject in _dirty)
           subject: dataBefore?.contentOf(subject) ?? '',

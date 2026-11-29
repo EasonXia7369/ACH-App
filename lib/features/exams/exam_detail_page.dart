@@ -5,6 +5,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../class/class_providers.dart';
 import 'ai_models.dart';

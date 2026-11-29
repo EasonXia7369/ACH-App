@@ -220,7 +220,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     try {
       // 撤销快照：改动格的旧状态（写回时 present=清除异常）。
       final oldRecords =
-          ref.read(attendanceDayProvider(_dayStr)).valueOrNull ?? const [];
+          ref.read(attendanceDayProvider(_dayStr)).value ?? const [];
       final oldByKey = <String, String>{
         for (final r in oldRecords) '${r.studentId}/${r.slot}': r.status,
       };

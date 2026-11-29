@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -112,15 +114,17 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   Future<void> _importCses(int? classId) async {
     if (classId == null) return;
-    final result = await fp.FilePicker.pickFiles(
+    // file_picker 13：直接返回 List<PlatformFile>（取消时为空）。
+    final picked = await fp.FilePicker.pickFiles(
       type: fp.FileType.custom,
       allowedExtensions: const ['yml', 'yaml'],
     );
-    final file = result?.files.single;
-    if (file == null) return;
+    if (picked.isEmpty) return;
+    final file = picked.single;
+    if (file.path == null) return;
     setState(() => _busy = true);
     try {
-      final text = await file.readAsString();
+      final text = await File(file.path!).readAsString();
       final parsed = parseCses(text);
       final oldRows = ref.read(timetableProvider).value ?? const <TimetableRow>[];
       await ref.read(timetableRepositoryProvider).importCses(

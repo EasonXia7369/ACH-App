@@ -5,12 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// 可撤销操作条目（与 Web 端 useUndo 同语义）：
 /// 不做整页快照，每个操作自己提供「把旧值写回」的回调，走原接口最安全。
 class UndoEntry {
-  const UndoEntry({
+  UndoEntry({
     required this.label,
     required this.undo,
     this.kind = 'other',
-    DateTime? at,
-  }) : at = at ?? DateTime.now();
+  }) : at = DateTime.now();
 
   final String label;
 
