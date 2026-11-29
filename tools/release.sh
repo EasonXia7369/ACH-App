@@ -26,7 +26,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # ── 版本号：X.Y.Z + code（自动 +1）──────────────────
-CURRENT_CODE="$(sed -n 's/^version: .*\+\([0-9]*\)$/\1/p' pubspec.yaml)"
+CURRENT_CODE="$(awk -F'+' 'END{print $NF}' pubspec.yaml)"
 NEW_CODE=$((CURRENT_CODE + 1))
 sed -i "s/^version: .*/version: ${VERSION}+${NEW_CODE}/" pubspec.yaml
 echo "→ 版本号：${VERSION}+${NEW_CODE}"
