@@ -20,6 +20,11 @@ class ClassRepository {
         .toList();
   }
 
+  Future<ClassDetail> detail(int classId) async {
+    final r = await _dio.get('/api/classes/$classId');
+    return ClassDetail.fromJson(asMap(r.data));
+  }
+
   Future<DutyToday> dutyToday(int classId) async {
     final r = await _dio.get('/api/classes/$classId/duty/today');
     return DutyToday.fromJson(asMap(r.data));
@@ -60,6 +65,14 @@ final classRepositoryProvider =
 final classesProvider = FutureProvider<List<ClassInfo>>(
   (ref) => ref.watch(classRepositoryProvider).list(),
 );
+
+/// 当前班级详情（含学生名单）。
+final classDetailProvider =
+    FutureProvider.autoDispose<ClassDetail>((ref) async {
+  final cls = ref.watch(currentClassProvider);
+  if (cls == null) throw StateError('NO_CLASS');
+  return ref.watch(classRepositoryProvider).detail(cls.id);
+});
 
 /// 当前选中的班级 id，本地持久化（切换班级后看板/作业/成绩/消息共用）。
 class CurrentClassId extends Notifier<int?> {

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,13 @@ class BoardPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.event_busy),
+            tooltip: '请假审批',
+            onPressed: () => context.push('/leaves'),
+          ),
+        ],
         title: GestureDetector(
           onTap: () => _pickClass(context, ref),
           child: Row(

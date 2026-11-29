@@ -162,3 +162,24 @@ class AttendanceRecord {
 
 const kSlotLabels = {'morning': '早', 'noon': '中', 'evening': '晚'};
 const kStatusLabels = {'leave': '请假', 'late': '迟到', 'absent': '旷课', 'violate': '违纪'};
+
+/// GET /api/classes/:id 详情。
+class ClassDetail {
+  const ClassDetail({
+    required this.classInfo,
+    required this.students,
+  });
+
+  final ClassInfo classInfo;
+  final List<StudentBrief> students;
+
+  factory ClassDetail.fromJson(Map<String, dynamic> json) => ClassDetail(
+        classInfo:
+            ClassInfo.fromJson(Map<String, dynamic>.from(json['class'] as Map)),
+        students: (json['students'] as List<dynamic>? ?? const [])
+            .map(
+              (e) => StudentBrief.fromJson(Map<String, dynamic>.from(e as Map)),
+            )
+            .toList(),
+      );
+}

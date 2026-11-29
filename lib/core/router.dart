@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_page.dart';
 import '../features/board/board_page.dart';
+import '../features/exams/exam_detail_page.dart';
+import '../features/exams/exams_page.dart';
+import '../features/homework/homework_page.dart';
+import '../features/leaves/leaves_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/coming_soon_page.dart';
 
@@ -43,11 +47,46 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          _branch('/homework', '作业', '作业布置与未交名单'),
-          _branch('/exams', '成绩', '考试管理与成绩四件套'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/homework',
+                builder: (_, _) => const HomeworkPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/exams',
+                builder: (_, _) => const ExamsPage(),
+                routes: [
+                  GoRoute(
+                    path: 'detail/:eid',
+                    builder: (context, state) => ExamDetailPage(
+                      examId: int.parse(state.pathParameters['eid']!),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'entry',
+                        builder: (context, state) => ScoreEntryPage(
+                          examId: int.parse(state.pathParameters['eid']!),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
           _branch('/messages', '消息', '班级聊天与家长留言'),
           _branch('/me', '我的', '学生管理 / 值日表 / 设置'),
         ],
+      ),
+      // 请假审批：低频操作，全屏路由（看板顶栏进入）。
+      GoRoute(
+        path: '/leaves',
+        builder: (_, _) => const LeavesPage(),
       ),
     ],
   );
