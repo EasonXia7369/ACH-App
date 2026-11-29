@@ -118,9 +118,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     label: const Text('登录'),
                   ),
                   const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => context.push('/activate'),
-                    child: const Text('有邀请码？激活新账号'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: () => context.push('/activate'),
+                        child: const Text('激活新账号'),
+                      ),
+                      TextButton(
+                        onPressed: () => context.push('/parent-gate'),
+                        child: const Text('家长入口'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 32),
                 ],

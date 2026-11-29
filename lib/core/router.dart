@@ -17,6 +17,8 @@ import '../features/exams/exams_page.dart';
 import '../features/exams/trend_page.dart';
 import '../features/homework/homework_page.dart';
 import '../features/leaves/leaves_page.dart';
+import '../features/parent/parent_gate_page.dart';
+import '../features/parent/parent_home_page.dart';
 import '../features/me/about_page.dart';
 import '../features/me/me_page.dart';
 import '../features/messages/messages_page.dart';
@@ -43,6 +45,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.isLoading && !auth.hasValue) return null;
       final loggedIn = auth.hasValue && auth.value != null;
       final atLogin = state.matchedLocation == '/login';
+      // 家长端公开（无需教师会话）。
+      final isParentArea = state.matchedLocation.startsWith('/parent');
+      if (isParentArea) return null;
       if (!loggedIn && !atLogin) return '/login';
       if (loggedIn && atLogin) return '/board';
       return null;
@@ -173,6 +178,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/undo-history',
         builder: (_, _) => const UndoHistoryPage(),
+      ),
+      GoRoute(
+        path: '/parent-gate',
+        builder: (_, _) => const ParentGatePage(),
+      ),
+      GoRoute(
+        path: '/parent/:key',
+        builder: (context, state) =>
+            ParentHomePage(keyId: state.pathParameters['key']!),
       ),
       GoRoute(
         path: '/timetable',
