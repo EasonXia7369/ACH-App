@@ -12,6 +12,8 @@ class TokenStore {
   static const _kToken = 'ark-token';
   static const _kUser = 'ark-user';
   static const _kDevice = 'ark-device';
+  static const _kLastName = 'ark-last-name';
+  static const _kExpired = 'ark-login-expired';
 
   SharedPreferences? _prefs;
 
@@ -41,6 +43,19 @@ class TokenStore {
     await p.remove(_kToken);
     await p.remove(_kUser);
   }
+
+  /// 上次成功登录的姓名（重新登录时预填）。
+  Future<String?> lastName() async => (await _p()).getString(_kLastName);
+
+  Future<void> setLastName(String name) async =>
+      (await _p()).setString(_kLastName, name);
+
+  /// 令牌被服务端判定过期时置位，登录页据此提示「登录已过期」。
+  Future<bool> loginExpired() async =>
+      (await _p()).getBool(_kExpired) ?? false;
+
+  Future<void> setLoginExpired(bool v) async =>
+      (await _p()).setBool(_kExpired, v);
 
   /// 持久设备标识（随每次请求放在 `X-Push-Device` 头，服务端用于推送去重）。
   Future<String> deviceId() async {

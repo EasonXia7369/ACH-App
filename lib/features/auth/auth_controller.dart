@@ -33,6 +33,7 @@ class AuthController extends AsyncNotifier<AuthState?> {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         await store.clear();
+        await store.setLoginExpired(true);
         return null;
       }
       // 网络失败但本地有令牌：用缓存的用户快照进入降级态（不阻塞启动）。
@@ -48,6 +49,8 @@ class AuthController extends AsyncNotifier<AuthState?> {
   Future<void> login(String name, String password) async {
     final r = await ref.read(authRepositoryProvider).login(name, password);
     await ref.read(tokenStoreProvider).saveSession(r.token, r.user);
+    await ref.read(tokenStoreProvider).setLastName(name);
+    await ref.read(tokenStoreProvider).setLoginExpired(false);
     state = AsyncData(AuthState(user: r.user, consent: r.consent));
   }
 
@@ -56,6 +59,8 @@ class AuthController extends AsyncNotifier<AuthState?> {
     final r =
         await ref.read(authRepositoryProvider).activate(code, name, password);
     await ref.read(tokenStoreProvider).saveSession(r.token, r.user);
+    await ref.read(tokenStoreProvider).setLastName(name);
+    await ref.read(tokenStoreProvider).setLoginExpired(false);
     state = AsyncData(AuthState(user: r.user, consent: r.consent));
   }
 

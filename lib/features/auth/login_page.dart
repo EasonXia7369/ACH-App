@@ -20,6 +20,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+  bool _expired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefill();
+  }
+
+  Future<void> _prefill() async {
+    final store = ref.read(tokenStoreProvider);
+    final lastName = await store.lastName();
+    final expired = await store.loginExpired();
+    if (!mounted) return;
+    setState(() {
+      if (lastName != null && lastName.isNotEmpty) _name.text = lastName;
+      _expired = expired;
+    });
+  }
 
   @override
   void dispose() {
@@ -74,8 +92,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '教师登录',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    _expired ? '登录已过期，请重新登录（账号已预填）' : '教师登录',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: _expired
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 40),
