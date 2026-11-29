@@ -23,6 +23,9 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
   final _passCtrl = TextEditingController();
   final _phrasesCtrl = TextEditingController();
   final _subjectsCtrl = TextEditingController();
+  final _catsCtrl = TextEditingController();
+  final _maxLenCtrl = TextEditingController();
+  final _refreshCtrl = TextEditingController();
   bool _hitokoto = false;
   bool _busy = false;
 
@@ -39,6 +42,9 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
     _passCtrl.dispose();
     _phrasesCtrl.dispose();
     _subjectsCtrl.dispose();
+    _catsCtrl.dispose();
+    _maxLenCtrl.dispose();
+    _refreshCtrl.dispose();
     super.dispose();
   }
 
@@ -56,7 +62,13 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
     try {
       final config = await ref.read(quoteConfigProvider.future);
       if (!mounted) return;
-      setState(() => _hitokoto = config.source == 'hitokoto');
+      setState(() {
+        _hitokoto = config.source == 'hitokoto';
+        _catsCtrl.text = config.cats.join(',');
+        _maxLenCtrl.text = config.maxLength == 0 ? '' : '${config.maxLength}';
+        _refreshCtrl.text =
+            config.refreshMinutes == 0 ? '' : '${config.refreshMinutes}';
+      });
     } catch (_) {}
   }
 
@@ -174,6 +186,25 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
                   subtitle: const Text('关闭则使用内置寄语池'),
                   onChanged: (v) => setState(() => _hitokoto = v),
                 ),
+                if (_hitokoto) ...[
+                  M3ETextField(
+                    controller: _catsCtrl,
+                    label: '分类（a动画 b漫画 c文学 d诗词…逗号分隔，留空不限）',
+                  ),
+                  const SizedBox(height: 10),
+                  M3ETextField(
+                    controller: _maxLenCtrl,
+                    label: '最长字数（10~100，留空默认）',
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 10),
+                  M3ETextField(
+                    controller: _refreshCtrl,
+                    label: '刷新间隔分钟（≥5，0=每日一换）',
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 M3EButton.icon(
                   onPressed: _busy ? null : _saveQuoteSource,
                   icon: const Icon(Icons.save),
@@ -338,6 +369,29 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
   Future<void> _saveQuoteSource() async {
     final cls = ref.read(currentClassProvider);
     if (cls == null) return;
+    final cats = _catsCtrl.text
+        .split(RegExp(r'[,，、\s]'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    var maxLength = int.tryParse(_maxLenCtrl.text.trim()) ?? 0;
+    if (maxLength != 0 && (maxLength < 10 || maxLength > 100)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('最长字数需在 10~100 之间')),
+        );
+      }
+      return;
+    }
+    var refresh = int.tryParse(_refreshCtrl.text.trim()) ?? 0;
+    if (refresh != 0 && refresh < 5) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('刷新间隔至少 5 分钟')),
+        );
+      }
+      return;
+    }
     setState(() => _busy = true);
     try {
       final current = await ref.read(quoteConfigProvider.future);
@@ -345,9 +399,9 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
             cls.id,
             current.copyWith(
               source: _hitokoto ? 'hitokoto' : 'builtin',
-              cats: _hitokoto ? current.cats : const [],
-              maxLength: _hitokoto ? current.maxLength : 0,
-              refreshMinutes: _hitokoto ? current.refreshMinutes : 0,
+              cats: cats,
+              maxLength: _hitokoto ? maxLength : 0,
+              refreshMinutes: _hitokoto ? refresh : 0,
             ),
           );
       ref.invalidate(quoteConfigProvider);

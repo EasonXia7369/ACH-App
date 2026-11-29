@@ -93,6 +93,9 @@ class MessagesRepository {
     );
   }
 
+  Future<void> deleteParentMessage(int classId, int msgId) =>
+      _dio.delete('/api/classes/$classId/parent-messages/$msgId');
+
   Future<List<String>> quickPhrases(int classId) async {
     final r = await _dio.get('/api/classes/$classId/quick-phrases');
     return (asMap(r.data)['phrases'] as List<dynamic>? ?? const [])

@@ -553,20 +553,67 @@ class _ParentTab extends ConsumerWidget {
                 separatorBuilder: (_, _) => const SizedBox(height: 14),
                 itemBuilder: (context, i) {
                   final m = list[i];
-                  return _ParentThread(message: m, onReply: onReply);
+                  return _ParentThread(
+                    message: m,
+                    onReply: onReply,
+                    onDelete: () => _deleteParentMessage(context, ref, m),
+                  );
                 },
               ),
       ),
     );
   }
+
+  Future<void> _deleteParentMessage(
+    BuildContext context,
+    WidgetRef ref,
+    ParentMessage m,
+  ) async {
+    final cls = ref.read(currentClassProvider);
+    if (cls == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除该家长留言？'),
+        content: const Text('删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref
+          .read(messagesRepositoryProvider)
+          .deleteParentMessage(cls.id, m.id);
+      ref.invalidate(parentMessagesProvider);
+    } catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('删除失败：${serverError(err)}')));
+      }
+    }
+  }
 }
 
 /// 一条家长留言 + 老师回复的对话串：家长靠左（灰）、老师靠右（主题色）。
 class _ParentThread extends StatelessWidget {
-  const _ParentThread({required this.message, required this.onReply});
+  const _ParentThread({
+    required this.message,
+    required this.onReply,
+    required this.onDelete,
+  });
 
   final ParentMessage message;
   final void Function(ParentMessage) onReply;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -632,6 +679,19 @@ class _ParentThread extends StatelessWidget {
                   ),
                   tooltip: '回复',
                   onPressed: () => onReply(m),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: colorScheme.error,
+                  ),
+                  tooltip: '删除',
+                  onPressed: onDelete,
                 ),
               ),
             ],

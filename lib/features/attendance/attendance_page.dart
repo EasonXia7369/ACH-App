@@ -24,8 +24,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   DateTime _day = DateTime.now();
   String _slot = 'morning';
 
-  /// 本地编辑：(studentId, slot) → status（含 present=出勤/清除）。
-  final _edits = <String, String>{};
+  /// 本地编辑：(studentId, slot) → (status, note)（present=出勤/清除）。
+  final _edits = <String, (String, String?)>{};
   bool _busy = false;
 
   String get _dayStr => formatDate(_day);
@@ -135,7 +135,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                               student: s,
                               slot: _slot,
                               record: byStudentSlot['${s.id}/$_slot'],
-                              edit: _edits[_key(s.id, _slot)],
+                              edit: _edits[_key(s.id, _slot)]?.$1,
                               onTap: () => _pickStatus(s, byStudentSlot),
                             ),
                         ],
@@ -170,46 +170,65 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     StudentBrief s,
     Map<String, AttendanceRecord> byStudentSlot,
   ) async {
-    final current = _edits[_key(s.id, _slot)] ??
-        byStudentSlot['${s.id}/$_slot']?.status ??
-        'present';
+    final existing = _edits[_key(s.id, _slot)];
+    final current =
+        existing?.$1 ?? byStudentSlot['${s.id}/$_slot']?.status ?? 'present';
+    final noteCtrl = TextEditingController(text: existing?.$2 ?? '');
 
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showModalBottomSheet<(String, String?)>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                '${s.name} · ${kSlotLabels[_slot]}时段',
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-              ),
-            ),
-            for (final status in kAttendanceStatuses)
-              ListTile(
-                leading: Icon(
-                  current == status
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  color: current == status
-                      ? Theme.of(sheetContext).colorScheme.primary
-                      : null,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  '${s.name} · ${kSlotLabels[_slot]}时段',
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
                 ),
-                title: Text(kStatusLabels[status] ?? status),
-                subtitle: status == 'present'
-                    ? const Text('出勤不记录（清除异常标记）')
-                    : null,
-                onTap: () => Navigator.of(sheetContext).pop(status),
               ),
-          ],
+              for (final status in kAttendanceStatuses)
+                ListTile(
+                  leading: Icon(
+                    current == status
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: current == status
+                        ? Theme.of(sheetContext).colorScheme.primary
+                        : null,
+                  ),
+                  title: Text(kStatusLabels[status] ?? status),
+                  subtitle: status == 'present'
+                      ? const Text('出勤不记录（清除异常标记）')
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(
+                    (status, noteCtrl.text.trim()),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '备注（可选）',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
     if (picked == null) return;
     setState(() {
-      if (picked == current) return;
+      if (picked.$1 == current && (picked.$2 ?? '').isEmpty) return;
       _edits[_key(s.id, _slot)] = picked;
     });
   }
@@ -224,8 +243,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       final oldByKey = <String, String>{
         for (final r in oldRecords) '${r.studentId}/${r.slot}': r.status,
       };
-      final snapshot = {
-        for (final key in _edits.keys) key: oldByKey[key] ?? 'present',
+      final oldNotes = <String, String?>{
+        for (final r in oldRecords) '${r.studentId}/${r.slot}': r.note,
+      };
+      final snapshot = <String, (String, String?)>{
+        for (final key in _edits.keys)
+          key: (oldByKey[key] ?? 'present', oldNotes[key]),
       };
 
       await ref.read(attendanceRepositoryProvider).save(
@@ -236,7 +259,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                 AttendanceEntry(
                   studentId: int.parse(e.key.split('/')[0]),
                   slot: e.key.split('/')[1],
-                  status: e.value,
+                  status: e.value.$1,
+                  note: e.value.$2,
                 ),
             ],
           );
@@ -251,7 +275,8 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                         AttendanceEntry(
                           studentId: int.parse(e.key.split('/')[0]),
                           slot: e.key.split('/')[1],
-                          status: e.value,
+                          status: e.value.$1,
+                          note: e.value.$2,
                         ),
                     ],
                   );

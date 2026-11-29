@@ -150,6 +150,40 @@ class _AttendanceStatsPageState extends ConsumerState<AttendanceStatsPage> {
                     ),
                   ),
                 ),
+              const SizedBox(height: 14),
+              Text(
+                '逐条明细（${data.details.length}）',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              if (data.details.isEmpty)
+                Text(
+                  '本月无异常记录',
+                  style: TextStyle(color: Theme.of(context).colorScheme.outline),
+                )
+              else
+                M3ECard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        for (final d in data.details)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Text(d.day.substring(5)),
+                            title: Text(
+                              '${d.name} · ${kSlotLabels[d.slot] ?? d.slot} · ${kStatusLabels[d.status] ?? d.status}',
+                            ),
+                            subtitle:
+                                d.note == null || d.note!.isEmpty
+                                    ? null
+                                    : Text(d.note!),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
