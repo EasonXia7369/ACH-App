@@ -40,6 +40,19 @@ class ExamsRepository {
     return Exam.fromJson(asMap(r.data)['exam'] as Map<String, dynamic>);
   }
 
+  /// 改名/改日期。
+  Future<void> update(
+    int classId,
+    int examId, {
+    String? name,
+    String? day,
+  }) async {
+    await _dio.put(
+      '/api/classes/$classId/exams/$examId',
+      data: {'name': ?name, 'day': ?day},
+    );
+  }
+
   Future<void> delete(int classId, int examId) =>
       _dio.delete('/api/classes/$classId/exams/$examId');
 

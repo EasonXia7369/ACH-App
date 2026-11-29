@@ -10,6 +10,7 @@ import '../features/board/board_page.dart';
 import '../features/duty/duty_page.dart';
 import '../features/exams/exam_detail_page.dart';
 import '../features/exams/exams_page.dart';
+import '../features/exams/trend_page.dart';
 import '../features/homework/homework_page.dart';
 import '../features/leaves/leaves_page.dart';
 import '../features/me/me_page.dart';
@@ -80,6 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                         ),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'trend',
+                    builder: (_, _) => const TrendPage(),
                   ),
                 ],
               ),

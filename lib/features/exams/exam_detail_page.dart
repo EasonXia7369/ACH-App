@@ -7,11 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/utils/dates.dart';
 import '../class/class_providers.dart';
+import 'ai_models.dart';
+import 'ai_repository.dart';
 import 'exams_providers.dart';
 import 'exams_repository.dart';
 import 'models.dart';
 
-/// 考试详情：科目统计 + 学生成绩 + 录分入口。
+/// 考试详情：科目统计 + 学生成绩 + 录分入口 + AI 总结/逐生点评。
 class ExamDetailPage extends ConsumerWidget {
   const ExamDetailPage({super.key, required this.examId});
 
@@ -20,9 +22,22 @@ class ExamDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(examDetailProvider(examId));
+    final aiStatus = ref.watch(aiStatusProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('考试详情')),
+      appBar: AppBar(
+        title: const Text('考试详情'),
+        actions: [
+          switch (detail) {
+            AsyncData(:final value) => IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: '编辑考试',
+                onPressed: () => _editExam(context, ref, value),
+              ),
+            _ => const SizedBox.shrink(),
+          },
+        ],
+      ),
       body: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('加载失败：$e')),
@@ -30,8 +45,10 @@ class ExamDetailPage extends ConsumerWidget {
           final stats = d.stats['总分'];
           final avg = stats == null ? '-' : stats.avg.toStringAsFixed(1);
           return RefreshIndicator(
-            onRefresh: () async =>
-                ref.invalidate(examDetailProvider(examId)),
+            onRefresh: () async {
+              ref.invalidate(examDetailProvider(examId));
+              ref.invalidate(examAiSummaryProvider(examId));
+            },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
@@ -45,21 +62,217 @@ class ExamDetailPage extends ConsumerWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
-                M3EButton.icon(
-                  onPressed: () => context
-                      .push('/exams/detail/${d.exam.id}/entry')
-                      .then((_) => ref.invalidate(examDetailProvider(examId))),
-                  icon: const Icon(Icons.edit),
-                  label: const Text('录分（全量替换）'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: M3EButton.icon(
+                        onPressed: () => context
+                            .push('/exams/detail/${d.exam.id}/entry')
+                            .then(
+                              (_) => ref.invalidate(examDetailProvider(examId)),
+                            ),
+                        icon: const Icon(Icons.edit),
+                        label: const Text('录分'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: M3EButton.icon(
+                        onPressed: () => context.push('/exams/trend'),
+                        icon: const Icon(Icons.trending_up),
+                        label: const Text('历次趋势'),
+                        style: M3EButtonStyle.outlined,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
+                if (aiStatus.value == true)
+                  _AiSummaryCard(examId: examId),
                 _StatsSection(stats: d.stats, subjects: d.exam.subjects),
                 const SizedBox(height: 8),
-                for (final s in d.students) _StudentCard(student: s),
+                for (final s in d.students)
+                  _StudentCard(student: s, examId: examId),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _editExam(
+    BuildContext context,
+    WidgetRef ref,
+    ExamDetail d,
+  ) async {
+    final nameCtrl = TextEditingController(text: d.exam.name);
+    DateTime day = DateTime.parse(d.exam.day);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) => AlertDialog(
+          title: const Text('编辑考试'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M3ETextField(controller: nameCtrl, label: '考试名称'),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: dialogContext,
+                    initialDate: day,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null) setState(() => day = picked);
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(labelText: '考试日期'),
+                  child: Text(formatDate(day)),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final cls = ref.read(currentClassProvider);
+    if (cls == null) return;
+    try {
+      await ref
+          .read(examsRepositoryProvider)
+          .update(cls.id, d.exam.id, name: nameCtrl.text.trim(), day: formatDate(day));
+      ref.invalidate(examsProvider);
+      ref.invalidate(examDetailProvider(examId));
+      ref.invalidate(examTrendsProvider);
+    } catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('保存失败：${serverError(err)}')));
+      }
+    }
+  }
+}
+
+/// AI 考试总结卡：缓存内容 + 生成/重生成。
+class _AiSummaryCard extends ConsumerStatefulWidget {
+  const _AiSummaryCard({required this.examId});
+
+  final int examId;
+
+  @override
+  ConsumerState<_AiSummaryCard> createState() => _AiSummaryCardState();
+}
+
+class _AiSummaryCardState extends ConsumerState<_AiSummaryCard> {
+  bool _busy = false;
+
+  Future<void> _generate(ExamSummaryData? existing) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(aiRepositoryProvider).generateExamSummary(
+            ref.read(currentClassProvider)!.id,
+            widget.examId,
+            force: existing != null,
+          );
+      ref.invalidate(examAiSummaryProvider(widget.examId));
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('生成失败：${serverError(err)}')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = ref.watch(examAiSummaryProvider(widget.examId));
+    final data = summary.value;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: M3ECard(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text('AI 考试总结', style: Theme.of(context).textTheme.titleMedium),
+                  const Spacer(),
+                  TextButton(
+                    onPressed:
+                        _busy ? null : () => _generate(data),
+                    child: Text(
+                      _busy ? '生成中…' : (data == null ? '生成' : '重新生成'),
+                    ),
+                  ),
+                ],
+              ),
+              summary.isLoading
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : data == null
+                      ? Text(
+                          '尚未生成总结',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(data.overall),
+                            if (data.strengths.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text('优势：${data.strengths.join('；')}',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                            if (data.weaknesses.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text('短板：${data.weaknesses.join('；')}',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                            if (data.attention.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              for (final a in data.attention)
+                                Text(
+                                  '关注 ${a.name}：${a.reason}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                            ],
+                            if (data.actions.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text('建议：${data.actions.join('；')}',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                          ],
+                        ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -116,9 +329,10 @@ class _StatsSection extends StatelessWidget {
 }
 
 class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student});
+  const _StudentCard({required this.student, required this.examId});
 
   final ExamStudent student;
+  final int examId;
 
   @override
   Widget build(BuildContext context) {
@@ -153,10 +367,182 @@ class _StudentCard extends StatelessWidget {
                 ),
             ],
           ),
-          trailing: Text(
-            student.total == null ? '-' : '${student.total}',
-            style: Theme.of(context).textTheme.titleMedium,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                student.total == null ? '-' : '${student.total}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              IconButton(
+                icon: const Icon(Icons.comment_outlined),
+                tooltip: 'AI 点评',
+                onPressed: () => _showComment(context),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showComment(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => _CommentSheet(
+        examId: examId,
+        student: student,
+      ),
+    );
+  }
+}
+
+/// 逐生点评：查看 / AI 生成 / 手动编辑。
+class _CommentSheet extends ConsumerStatefulWidget {
+  const _CommentSheet({required this.examId, required this.student});
+
+  final int examId;
+  final ExamStudent student;
+
+  @override
+  ConsumerState<_CommentSheet> createState() => _CommentSheetState();
+}
+
+class _CommentSheetState extends ConsumerState<_CommentSheet> {
+  final _editCtrl = TextEditingController();
+  bool _editing = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _editCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _generate() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final comments =
+        ref.read(examCommentsProvider(widget.examId)).value;
+    final existing = comments
+        ?.where((c) => c.studentId == widget.student.id)
+        .firstOrNull;
+    try {
+      await ref.read(aiRepositoryProvider).generateComment(
+            ref.read(currentClassProvider)!.id,
+            widget.examId,
+            studentId: widget.student.id,
+            force: existing != null,
+          );
+      ref.invalidate(examCommentsProvider(widget.examId));
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('生成失败：${serverError(err)}')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveManual() async {
+    final text = _editCtrl.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(aiRepositoryProvider).updateComment(
+            ref.read(currentClassProvider)!.id,
+            widget.examId,
+            studentId: widget.student.id,
+            text: text,
+          );
+      ref.invalidate(examCommentsProvider(widget.examId));
+      if (mounted) setState(() => _editing = false);
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('保存失败：${serverError(err)}')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comments = ref.watch(examCommentsProvider(widget.examId));
+    final existing = comments.value
+        ?.where((c) => c.studentId == widget.student.id)
+        .firstOrNull;
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      builder: (_, scrollController) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                Text(
+                  '${widget.student.name} · AI 点评',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _editing = !_editing;
+                            _editCtrl.text = existing?.text ?? '';
+                          }),
+                  child: Text(_editing ? '取消编辑' : '手动编辑'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _generate,
+                  child: Text(
+                    _busy
+                        ? '生成中…'
+                        : (existing == null ? 'AI 生成' : '重新生成'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            const SizedBox(height: 8),
+            if (_editing)
+              TextField(
+                controller: _editCtrl,
+                minLines: 4,
+                maxLines: 10,
+                maxLength: 600,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: '面向家长的点评文字（≤600 字）',
+                ),
+              )
+            else
+              Text(
+                existing?.text ?? '还没有点评，点右上角「AI 生成」。',
+                style: existing == null
+                    ? TextStyle(color: Theme.of(context).colorScheme.outline)
+                    : null,
+              ),
+            if (_editing) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _busy ? null : _saveManual,
+                icon: const Icon(Icons.save),
+                label: const Text('保存点评'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -189,6 +575,143 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
           ),
       };
     }
+  }
+
+  /// AI 粘贴导入：解析成绩单文本 → 核对 → 回填单元格（不自动提交）。
+  Future<void> _aiImport(ExamDetail d) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('AI 智能导入'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '粘贴原始成绩单文本（Excel/表格文字均可），AI 解析后按姓名匹配学生。',
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                minLines: 6,
+                maxLines: 12,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: '姓名 语文 数学 英语 …\n张三 92 88 95',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('解析'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final text = ctrl.text.trim();
+    if (text.isEmpty) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      final result = await ref
+          .read(aiRepositoryProvider)
+          .importParse(ref.read(currentClassProvider)!.id, d.exam.id, text);
+      if (!mounted) return;
+      final applied = await _previewImport(result);
+      if (applied) {
+        final byId = <int, ImportRow>{
+          for (final r in result.rows)
+            if (r.studentId != null) r.studentId!: r,
+        };
+        setState(() {
+          for (final e in _cells.entries) {
+            final row = byId[e.key];
+            if (row == null) continue;
+            for (final sub in d.exam.subjects) {
+              final score = row.scores[sub.subject];
+              final cell = e.value[sub.subject];
+              if (cell == null) continue;
+              cell.text = score == null ? '' : '$score';
+            }
+          }
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '已回填 ${result.totalMatched}/${result.totalRows} 行，检查后手动保存',
+              ),
+            ),
+          );
+        }
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('解析失败：${serverError(err)}')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _previewImport(ImportParseResult result) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              '解析结果：匹配 ${result.totalMatched}/${result.totalRows}',
+            ),
+            content: SizedBox(
+              width: 420,
+              height: 320,
+              child: ListView(
+                children: [
+                  for (final row in result.rows)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        row.matched
+                            ? Icons.check_circle_outline
+                            : Icons.help_outline,
+                        color: row.matched
+                            ? Colors.green.shade600
+                            : Colors.orange.shade600,
+                      ),
+                      title: Text(row.name),
+                      subtitle: Text(
+                        result.subjects
+                            .map((s) => '$s:${row.scores[s] ?? '缺'}')
+                            .join(' '),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('放弃'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('回填到表格'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   @override
@@ -266,9 +789,18 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
         title: const Text('录分'),
         actions: [
           switch (detail) {
-            AsyncData(:final value) => TextButton(
-                onPressed: _busy ? null : () => _save(value),
-                child: const Text('保存'),
+            AsyncData(:final value) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: _busy ? null : () => _aiImport(value),
+                    child: const Text('AI 导入'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _save(value),
+                    child: const Text('保存'),
+                  ),
+                ],
               ),
             _ => const SizedBox.shrink(),
           },
