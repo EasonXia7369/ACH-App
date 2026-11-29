@@ -27,8 +27,14 @@ class AuthController extends AsyncNotifier<AuthState?> {
     if (token == null || token.isEmpty) return null;
 
     try {
-      final me = await ref.watch(authRepositoryProvider).me();
+      final repo = ref.watch(authRepositoryProvider);
+      final me = await repo.me();
       await store.saveSession(token, me.user);
+      // 静默续期：换发新令牌顺延 30 天，失败不影响本次登录态。
+      try {
+        final renewed = await repo.renew();
+        await store.saveSession(renewed.token, renewed.user);
+      } catch (_) {}
       return AuthState(user: me.user, consent: me.consent);
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {

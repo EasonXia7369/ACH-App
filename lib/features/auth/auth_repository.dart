@@ -36,6 +36,13 @@ class AuthRepository {
     return MeResult.fromJson(asMap(r.data));
   }
 
+  /// 令牌续期：换发新令牌（服务端顺延 30 天并销毁旧会话）。
+  /// 失败抛异常（离线/端点未部署时调用方静默忽略，继续用旧令牌）。
+  Future<LoginResult> renew() async {
+    final r = await _dio.post('/api/auth/renew');
+    return LoginResult.fromJson(asMap(r.data));
+  }
+
   /// 登出失败不抛（令牌本地已删，服务端会话到期自动回收）。
   Future<void> logout() async {
     try {
