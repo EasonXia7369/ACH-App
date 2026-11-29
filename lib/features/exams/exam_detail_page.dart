@@ -302,6 +302,7 @@ class _StatsSection extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
                         width: 52,
@@ -310,13 +311,17 @@ class _StatsSection extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
-                      Text(
-                        '均分 ${stats[name]!.avg.toStringAsFixed(1)}'
-                        '${fulls[name] == null ? '' : '/${fulls[name]}'}'
-                        ' · 及格 ${(stats[name]!.passRate * 100).toStringAsFixed(0)}%'
-                        ' · 优秀 ${(stats[name]!.excellentRate * 100).toStringAsFixed(0)}%'
-                        '${stats[name]!.absent > 0 ? ' · 缺考 ${stats[name]!.absent}' : ''}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      // 服务端 passRate/excellentRate 已是百分数（93.9 = 93.9%），
+                      // 不要再乘 100；文字用 Expanded 允许换行避免横向溢出。
+                      Expanded(
+                        child: Text(
+                          '均分 ${stats[name]!.avg.toStringAsFixed(1)}'
+                          '${fulls[name] == null ? '' : '/${fulls[name]}'}'
+                          ' · 及格 ${stats[name]!.passRate.toStringAsFixed(0)}%'
+                          ' · 优秀 ${stats[name]!.excellentRate.toStringAsFixed(0)}%'
+                          '${stats[name]!.absent > 0 ? ' · 缺考 ${stats[name]!.absent}' : ''}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
                     ],
                   ),
