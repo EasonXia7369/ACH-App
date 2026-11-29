@@ -10,6 +10,7 @@ class ClassInfo {
     this.schoolId,
     this.subjects = const [],
     this.studentCount = 0,
+    this.classCode,
   });
 
   final int id;
@@ -20,6 +21,7 @@ class ClassInfo {
   final int? schoolId;
   final List<String> subjects;
   final int studentCount;
+  final String? classCode;
 
   factory ClassInfo.fromJson(Map<String, dynamic> json) => ClassInfo(
         id: (json['id'] as num).toInt(),
@@ -36,6 +38,7 @@ class ClassInfo {
             .map((e) => e as String)
             .toList(),
         studentCount: json['student_count'] as int? ?? 0,
+        classCode: json['class_code'] as String?,
       );
 }
 

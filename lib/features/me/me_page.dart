@@ -174,6 +174,12 @@ class _MePageState extends ConsumerState<MePage> {
             subtitle: '汇总长图 + AI 总结，可直接分享家长群',
             onTap: () => context.push('/report'),
           ),
+          _NavItem(
+            icon: Icons.tune,
+            title: '班级设置',
+            subtitle: '改名 / 科目 / 学生密码 / 家长码 / 备份 / 审计',
+            onTap: () => context.push('/settings'),
+          ),
           const SizedBox(height: 16),
           Text('账号', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
