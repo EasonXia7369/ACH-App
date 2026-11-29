@@ -60,12 +60,24 @@ echo "→ 清单已推送（Worker 5 分钟内生效）"
 # ── 创建 GitHub Release ─────────────────────────────
 echo "→ 创建 Release v$VERSION…"
 SHA_COMMIT="$(git rev-parse HEAD)"
+BODY_FILE="$(mktemp)"
+cat > "$BODY_FILE" <<JSON
+{"tag_name":"v$VERSION","target_commitish":"$SHA_COMMIT","name":"v$VERSION","body":"$NOTES","draft":false,"prerelease":false}
+JSON
 CREATE_RES="$(curl -s -X POST \
   -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
-  -d "{\"tag_name\":\"v$VERSION\",\"target_commitish\":\"$SHA_COMMIT\",\"name\":\"v$VERSION\",\"body\":$(python -c "import json,sys;print(json.dumps(sys.argv[1]))" "$NOTES"),"draft":false,"prerelease":false}" \
+  --data-binary @"$BODY_FILE" \
   "https://api.github.com/repos/$REPO/releases")"
-RELEASE_ID="$(echo "$CREATE_RES" | grep -o '"id": [0-9]*' | head -1 | grep -o '[0-9]*')"
-[ -n "$RELEASE_ID" ] || { echo "✗ Release 创建失败"; echo "$CREATE_RES" | head -5; exit 1; }
+rm -f "$BODY_FILE"
+RELEASE_ID="$(echo "$CREATE_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*')"
+if [ -z "$RELEASE_ID" ] && echo "$CREATE_RES" | grep -q "already_exists"; then
+  # Release 已存在：按 tag 找回 id，仅补传 APK
+  echo "→ Release 已存在，复用…"
+  TAG_RES="$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+    "https://api.github.com/repos/$REPO/releases/tags/v$VERSION")"
+  RELEASE_ID="$(echo "$TAG_RES" | grep -o '"id": *[0-9]*' | head -1 | grep -o '[0-9]*')"
+fi
+[ -n "$RELEASE_ID" ] || { echo "✗ Release 创建失败"; echo "$CREATE_RES" | head -8; exit 1; }
 
 echo "→ 上传 APK 资产…"
 UPLOAD_RES="$(curl -s -o /dev/null -w "%{http_code}" -X POST \
