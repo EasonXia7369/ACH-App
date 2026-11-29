@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'core/constants.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/class/class_providers.dart';
+import 'features/messages/messages_repository.dart';
 
 class ArkApp extends ConsumerWidget {
   const ArkApp({super.key});
@@ -13,6 +15,16 @@ class ArkApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final light = buildLightTheme();
     final dark = buildDarkTheme();
+
+    // WS 实时通道随当前班级接线（有班连、无班断）。
+    ref.listen(currentClassProvider, (prev, next) {
+      final realtime = ref.read(realtimeServiceProvider);
+      if (next != null) {
+        realtime.connect(next.id);
+      } else {
+        realtime.disconnect();
+      }
+    });
 
     return MaterialApp.router(
       title: kAppTitle,
