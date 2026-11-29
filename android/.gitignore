@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# 签名密钥与配置（不入库，务必备份到仓库外）
+key.properties
+app/upload-keystore.jks
