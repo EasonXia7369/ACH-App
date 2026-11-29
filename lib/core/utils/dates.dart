@@ -9,3 +9,5 @@ String monthString() {
   final d = DateTime.now();
   return '${d.year}-${_two(d.month)}';
 }
+
+const kWeekdayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_page.dart';
+import '../features/attendance/attendance_page.dart';
+import '../features/attendance/attendance_stats_page.dart';
 import '../features/board/board_page.dart';
 import '../features/duty/duty_page.dart';
 import '../features/exams/exam_detail_page.dart';
@@ -112,6 +114,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/duty',
         builder: (_, _) => const DutyPage(),
+      ),
+      GoRoute(
+        path: '/attendance',
+        builder: (_, _) => const AttendancePage(),
+      ),
+      GoRoute(
+        path: '/attendance/stats',
+        builder: (_, _) => const AttendanceStatsPage(),
       ),
     ],
   );

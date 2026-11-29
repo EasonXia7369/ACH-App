@@ -20,6 +20,11 @@ class BoardPage extends ConsumerWidget {
       appBar: AppBar(
         actions: [
           IconButton(
+            icon: const Icon(Icons.edit_calendar),
+            tooltip: '考勤登记',
+            onPressed: () => context.push('/attendance'),
+          ),
+          IconButton(
             icon: const Icon(Icons.event_busy),
             tooltip: '请假审批',
             onPressed: () => context.push('/leaves'),
