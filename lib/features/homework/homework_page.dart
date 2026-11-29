@@ -7,6 +7,7 @@ import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../board/board_providers.dart';
 import '../class/class_providers.dart';
+import '../class/models.dart';
 import 'homework_providers.dart';
 import 'homework_repository.dart';
 import 'models.dart';
@@ -23,6 +24,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
   DateTime _day = DateTime.now();
   final _taskControllers = <String, TextEditingController>{};
   final _dirty = <String>{};
+  String? _editingSubject;
   bool _busy = false;
 
   String get _dayStr => formatDate(_day);
@@ -61,22 +63,13 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     if (picked != null) {
       setState(() {
         _day = picked;
+        _editingSubject = null;
         for (final c in _taskControllers.values) {
           c.clear();
         }
         _dirty.clear();
       });
     }
-  }
-
-  void _shiftDay(int days) {
-    setState(() {
-      _day = _day.add(Duration(days: days));
-      for (final c in _taskControllers.values) {
-        c.clear();
-      }
-      _dirty.clear();
-    });
   }
 
   Future<void> _saveTasks(List<String> subjects) async {
@@ -370,6 +363,96 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     }
   }
 
+  /// 科目布置行：未编辑时只读展示（点击进入编辑），编辑中显示输入框。
+  Widget _subjectRow(String subject, HomeworkDayData data) {
+    final isEditing = _editingSubject == subject;
+    final original = data.contentOf(subject) ?? '';
+    final subjectBadge = Container(
+      width: 46,
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        subject,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: .9),
+        ),
+      ),
+    );
+
+    if (!isEditing) {
+      final text = original.isEmpty ? '点击布置作业…' : original;
+      return GestureDetector(
+        onTap: () => setState(() => _editingSubject = subject),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            subjectBadge,
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: original.isEmpty
+                      ? Theme.of(context).colorScheme.outline
+                      : Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        subjectBadge,
+        const SizedBox(width: 9),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: .55),
+                width: 1.5,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TextField(
+              controller: _taskControllers[subject],
+              minLines: 1,
+              maxLines: 4,
+              autofocus: true,
+              style: const TextStyle(fontSize: 13.5, height: 1.45),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.all(10),
+                border: InputBorder.none,
+                hintText: '输入作业内容，留空保存即清空该科',
+              ),
+              onChanged: (v) {
+                final changed = v.trim() != original.trim();
+                final wasDirty = _dirty.contains(subject);
+                if (changed && !wasDirty && mounted) setState(() => _dirty.add(subject));
+                if (!changed && wasDirty && mounted) {
+                  setState(() => _dirty.remove(subject));
+                }
+              },
+              onSubmitted: (_) => setState(() => _editingSubject = null),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cls = ref.watch(currentClassProvider);
@@ -393,7 +476,18 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
               children: [
-                _DateBar(dayStr: _dayStr, onPick: _pickDay, onShift: _shiftDay),
+                _WeekBar(
+                  selected: _day,
+                  onSelect: (d) => setState(() {
+                    _day = d;
+                    _editingSubject = null;
+                    for (final c in _taskControllers.values) {
+                      c.clear();
+                    }
+                    _dirty.clear();
+                  }),
+                  onPick: _pickDay,
+                ),
                 const SizedBox(height: 12),
                 _Section(
                   icon: Icons.edit_note,
@@ -402,31 +496,17 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                       ? null
                       : TextButton(
                           onPressed: _busy ? null : () => _saveTasks(subjects),
-                          child: Text(_busy ? '保存中…' : '保存'),
+                          child: Text(_busy ? '保存中…' : '保存 ${_dirty.length} 处修改'),
                         ),
                   child: subjects.isEmpty
                       ? const Text('班级未配置科目')
                       : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             for (final subject in subjects)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: TextField(
-                                  controller: _taskControllers[subject],
-                                  minLines: 1,
-                                  maxLines: 4,
-                                  decoration: InputDecoration(
-                                    labelText: subject,
-                                    border: const OutlineInputBorder(),
-                                  ),
-                                  onChanged: (_) {
-                                    // 只在「该科目首次变脏」时整页重建一次，
-                                    // 后续击键不再触发 setState（否则逐键全页重建导致掉帧）。
-                                    if (_dirty.add(subject) && mounted) {
-                                      setState(() {});
-                                    }
-                                  },
-                                ),
+                                child: _subjectRow(subject, data.value ?? HomeworkDayData(day: _dayStr, tasks: [], records: [])),
                               ),
                           ],
                         ),
@@ -443,41 +523,18 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                               ),
                         )
                       : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             for (final r in d.records)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(
-                                  r.missing.isEmpty
-                                      ? Icons.check_circle
-                                      : Icons.error_outline,
-                                  color: r.missing.isEmpty
-                                      ? Colors.green.shade600
-                                      : Theme.of(context).colorScheme.error,
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _RecordCard(
+                                  record: r,
+                                  students:
+                                      ref.read(classDetailProvider).value?.students ?? const [],
+                                  onEdit: () => _editMissing(r),
+                                  onDelete: () => _deleteRecord(r),
                                 ),
-                                title: Text(
-                                  '${r.subject}${r.itemNo == 0 ? '' : ' ①${r.itemNo}'}'
-                                  '${(r.title ?? '').isEmpty ? '' : ' · ${r.title}'}',
-                                ),
-                                subtitle: Text(
-                                  r.missing.isEmpty
-                                      ? '全部交齐'
-                                      : '未交 ${r.missing.length} 人',
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined),
-                                      onPressed: () => _editMissing(r),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline),
-                                      onPressed: () => _deleteRecord(r),
-                                    ),
-                                  ],
-                                ),
-                                onTap: () => _editMissing(r),
                               ),
                           ],
                         ),
@@ -491,50 +548,6 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
   }
 }
 
-class _DateBar extends StatelessWidget {
-  const _DateBar({
-    required this.dayStr,
-    required this.onPick,
-    required this.onShift,
-  });
-
-  final String dayStr;
-  final VoidCallback onPick;
-  final void Function(int) onShift;
-
-  @override
-  Widget build(BuildContext context) {
-    const weekdayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    final weekday = weekdayNames[DateTime.parse(dayStr).weekday - 1];
-    return Row(
-      children: [
-        IconButton(
-          icon: const Icon(Icons.chevron_left),
-          onPressed: () => onShift(-1),
-        ),
-        Expanded(
-          child: InkWell(
-            onTap: onPick,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Center(
-                child: Text(
-                  '$dayStr $weekday',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.chevron_right),
-          onPressed: () => onShift(1),
-        ),
-      ],
-    );
-  }
-}
 
 class _Section extends StatelessWidget {
   const _Section({
@@ -574,6 +587,223 @@ class _Section extends StatelessWidget {
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// 周日期条：显示所选日期所在周的周一~周日，今天填充、选中描边。
+class _WeekBar extends StatelessWidget {
+  const _WeekBar({required this.selected, required this.onSelect, required this.onPick});
+
+  final DateTime selected;
+  final void Function(DateTime) onSelect;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final monday = selected.subtract(Duration(days: selected.weekday - 1));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: _WeekDay(
+                    day: monday.add(Duration(days: i)),
+                    isToday: monday.add(Duration(days: i)) == today,
+                    isSelected: monday.add(Duration(days: i)) == DateTime(selected.year, selected.month, selected.day),
+                    onTap: () => onSelect(monday.add(Duration(days: i))),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.calendar_month_outlined, size: 20),
+          tooltip: '自选日期',
+          onPressed: onPick,
+        ),
+      ],
+    );
+  }
+}
+
+class _WeekDay extends StatelessWidget {
+  const _WeekDay({
+    required this.day,
+    required this.isToday,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final DateTime day;
+  final bool isToday;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const names = ['一', '二', '三', '四', '五', '六', '日'];
+    final colorScheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(
+          color: isToday ? colorScheme.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: isSelected && !isToday
+              ? Border.all(color: colorScheme.primary, width: 1.6)
+              : null,
+        ),
+        child: Column(
+          children: [
+            Text(
+              names[day.weekday - 1],
+              style: TextStyle(
+                fontSize: 10.5,
+                color: isToday ? Colors.white.withValues(alpha: .85) : colorScheme.outline,
+              ),
+            ),
+            Text(
+              '${day.day}',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'monospace',
+                color: isToday ? Colors.white : colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 未交名单卡：标题行 + 学生 chips（序号点 + 姓名），交齐转绿。
+class _RecordCard extends StatelessWidget {
+  const _RecordCard({
+    required this.record,
+    required this.students,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final HwRecord record;
+  final List<StudentBrief> students;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final s in students) s.id: s};
+    final missing = record.missing;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '${record.subject}${record.itemNo == 0 ? '' : ' · 第${record.itemNo}项'}'
+                '${(record.title ?? '').isEmpty ? '' : ' · ${record.title}'}',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                missing.isEmpty ? '已全部交齐' : '未交 ${missing.length} 人',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                  color: missing.isEmpty
+                      ? Colors.green.shade600
+                      : Theme.of(context).colorScheme.error,
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                onPressed: onEdit,
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 17,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: onDelete,
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (missing.isEmpty)
+                _chip(
+                  context,
+                  icon: Icons.check_circle_outline,
+                  label: '全部交齐',
+                  color: Colors.green.shade600,
+                )
+              else
+                for (final id in missing)
+                  _chip(
+                    context,
+                    label:
+                        '${byId[id]?.seq != null ? '${byId[id]!.seq}.' : '#'}${byId[id]?.name ?? '未知'}',
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(
+    BuildContext context, {
+    IconData? icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) Icon(icon, size: 12, color: color),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }

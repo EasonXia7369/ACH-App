@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -8,29 +10,24 @@ import '../class/models.dart';
 import 'board_providers.dart';
 import 'quote_providers.dart';
 
-/// 首页看板：今日值日生 / 课程 / 作业 / 考勤异常。
-class BoardPage extends ConsumerWidget {
+const _kWeekdayFull = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+/// 首页看板 v2：时钟主卡锚点 + 快捷操作条 + 2×2 板块网格。
+class BoardPage extends ConsumerStatefulWidget {
   const BoardPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BoardPage> createState() => _BoardPageState();
+}
+
+class _BoardPageState extends ConsumerState<BoardPage> {
+  @override
+  Widget build(BuildContext context) {
     final cls = ref.watch(currentClassProvider);
     final board = ref.watch(boardDataProvider);
 
     return Scaffold(
       appBar: AppBar(
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_calendar),
-            tooltip: '考勤登记',
-            onPressed: () => context.push('/attendance'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.event_busy),
-            tooltip: '请假审批',
-            onPressed: () => context.push('/leaves'),
-          ),
-        ],
         title: GestureDetector(
           onTap: () => _pickClass(context, ref),
           child: Row(
@@ -71,143 +68,20 @@ class BoardPage extends ConsumerWidget {
         data: (data) => RefreshIndicator(
           onRefresh: () async => ref.invalidate(boardDataProvider),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              Text(
-                '${data.day} · ${_weekday(data.day)}',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
+              _HeroCard(day: data.day),
               const SizedBox(height: 12),
-              _QuoteCard(),
+              _QuickBar(),
               const SizedBox(height: 14),
-              _SectionCard(
-                icon: Icons.groups,
-                title: '今日值日生',
-                isEmpty: data.duty.members.isEmpty,
-                emptyText: '今日未排值日',
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in data.duty.members)
-                      M3EChip(
-                        label: m.role == null || m.role!.isEmpty
-                            ? m.name
-                            : '${m.name}·${m.role}',
-                      ),
-                  ],
-                ),
-              ),
-              _SectionCard(
-                icon: Icons.schedule,
-                title: '今日课程',
-                isEmpty: data.timetable.periods.isEmpty,
-                emptyText: '今日未排课',
-                child: Column(
-                  children: [
-                    for (final p in data.timetable.periods)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 28,
-                              child: Text(
-                                '${p.period}',
-                                style: Theme.of(context).textTheme.labelLarge,
-                              ),
-                            ),
-                            Text(p.subject),
-                            if (p.teacher != null && p.teacher!.isNotEmpty)
-                              Text(
-                                '  ${p.teacher}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              _SectionCard(
-                icon: Icons.edit_note,
-                title: '今日作业',
-                isEmpty: data.tasks.isEmpty ||
-                    data.tasks.every((t) => (t.content ?? '').isEmpty),
-                emptyText: '今日无作业',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final t in data.tasks)
-                      if ((t.content ?? '').isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                t.subject,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                    ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(t.content!)),
-                            ],
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-              _SectionCard(
-                icon: Icons.flag,
-                title: '今日考勤异常',
-                isEmpty: data.attendance.isEmpty,
-                emptyText: '全员正常 ✅',
-                child: Column(
-                  children: [
-                    for (final r in data.attendance)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: [
-                            Text(r.name ?? '#${r.studentId}'),
-                            const SizedBox(width: 8),
-                            M3EChip(
-                              label: '${kSlotLabels[r.slot] ?? r.slot}'
-                                  '${kStatusLabels[r.status] ?? r.status}',
-                            ),
-                            if (r.note != null && r.note!.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  r.note!,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              _TileGrid(data: data),
+              const SizedBox(height: 14),
+              _AbnormalList(data: data),
             ],
           ),
         ),
       ),
     );
-  }
-
-  String _weekday(String day) {
-    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    final d = DateTime.parse(day);
-    return names[d.weekday - 1];
   }
 
   Future<void> _pickClass(BuildContext context, WidgetRef ref) async {
@@ -252,87 +126,422 @@ class BoardPage extends ConsumerWidget {
   }
 }
 
-/// 每日寄语卡（builtin 池或一言，按日期稳定）。
-class _QuoteCard extends ConsumerWidget {
+/// 渐变主卡：实时时钟 + 日期 + 每日寄语。
+class _HeroCard extends ConsumerStatefulWidget {
+  const _HeroCard({required this.day});
+
+  final String day;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_HeroCard> createState() => _HeroCardState();
+}
+
+class _HeroCardState extends ConsumerState<_HeroCard> {
+  Timer? _timer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  @override
+  Widget build(BuildContext context) {
     final quote = ref.watch(dailyQuoteProvider).value;
-    if (quote == null || quote.isEmpty) return const SizedBox.shrink();
-    return M3ECard(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(
-              Icons.format_quote,
-              size: 18,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                quote,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontStyle: FontStyle.italic,
-                    ),
+    final weekday = _kWeekdayFull[DateTime.parse(widget.day).weekday - 1];
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Theme.of(context).colorScheme.primary,
+            Theme.of(context).colorScheme.primary.withValues(alpha: .78),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Theme.of(context)
+                .colorScheme
+                .primary
+                .withValues(alpha: .35),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${_two(_now.hour)}:${_two(_now.minute)}',
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 42,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  _two(_now.second),
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: .8),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${_now.month} 月 ${_now.day} 日 · $weekday',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: .78),
+                ),
+              ),
+            ],
+          ),
+          if (quote != null && quote.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.format_quote,
+                  size: 14,
+                  color: Colors.white.withValues(alpha: .8),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    quote,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: Colors.white.withValues(alpha: .92),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 快捷操作条：考勤登记 / 请假审批 / 周报月报。
+class _QuickBar extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    Widget icon(IconData d) => Icon(
+          d,
+          size: 19,
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: .85),
+        );
+    return Row(
+      children: [
+        _QuickItem(icon: icon(Icons.edit_calendar_outlined), label: '考勤登记', onTap: () => context.push('/attendance')),
+        _QuickItem(icon: icon(Icons.event_busy_outlined), label: '请假审批', onTap: () => context.push('/leaves')),
+        _QuickItem(icon: icon(Icons.description_outlined), label: '周报月报', onTap: () => context.push('/report')),
+      ],
+    );
+  }
+}
+
+class _QuickItem extends StatelessWidget {
+  const _QuickItem({required this.icon, required this.label, required this.onTap});
+
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              icon,
+              const SizedBox(height: 5),
+              Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.icon,
-    required this.title,
-    required this.child,
-    required this.isEmpty,
-    required this.emptyText,
-  });
+/// 2×2 板块网格：值日 / 课程 / 作业 / 异常。
+class _TileGrid extends StatelessWidget {
+  const _TileGrid({required this.data});
 
-  final IconData icon;
-  final String title;
-  final Widget child;
-  final bool isEmpty;
-  final String emptyText;
+  final BoardData data;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: M3ECard(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(title, style: textTheme.titleMedium),
-                ],
+    final dutyText = data.duty.members.isEmpty
+        ? '今日未排值日'
+        : data.duty.members.map((m) => m.name).take(2).join('、') +
+            (data.duty.members.length > 2 ? ' 等 ${data.duty.members.length} 人' : '');
+    final nextPeriod = _nextPeriod(data.timetable);
+    final hwSubjects = data.tasks
+        .where((t) => (t.content ?? '').isNotEmpty)
+        .map((t) => t.subject)
+        .toList();
+    final abnormalNames = data.attendance
+        .take(2)
+        .map((r) => '${r.name ?? ''}·${kStatusLabels[r.status] ?? ''}')
+        .join(' ');
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _Tile(
+                title: '今日值日',
+                icon: Icons.groups_outlined,
+                big: dutyText,
+                sub: data.duty.members.isEmpty
+                    ? '点击「考勤登记」查看详情'
+                    : '${data.duty.members.length} 人在岗',
               ),
-              const SizedBox(height: 10),
-              isEmpty
-                  ? Text(
-                      emptyText,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
-                    )
-                  : child,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Tile(
+                title: '今日课程',
+                icon: Icons.schedule_outlined,
+                big: '${data.timetable.periods.length} 节',
+                sub: nextPeriod,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _Tile(
+                title: '今日作业',
+                icon: Icons.edit_note_outlined,
+                big: '${hwSubjects.length} 科',
+                sub: hwSubjects.isEmpty ? '今日无作业' : hwSubjects.take(3).join(' · '),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Tile(
+                title: '考勤异常',
+                icon: Icons.warning_amber_outlined,
+                big: '${data.attendance.length} 人',
+                bigColor: data.attendance.isEmpty
+                    ? null
+                    : Theme.of(context).colorScheme.error,
+                sub: data.attendance.isEmpty ? '全员正常' : abnormalNames,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// 近似推算「下一节」：第 1 节 08:00 起，每节 50 分钟（展示用，非真实作息）。
+  String _nextPeriod(TimetableToday timetable) {
+    if (timetable.periods.isEmpty) return '今日未排课';
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day, 8, 0);
+    for (final p in timetable.periods) {
+      final begin = start.add(Duration(minutes: (p.period - 1) * 50));
+      if (now.isBefore(begin)) {
+        return '下一节 · ${p.subject}（第 ${p.period} 节）';
+      }
+    }
+    return '今日课程已结束';
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({
+    required this.title,
+    required this.icon,
+    required this.big,
+    required this.sub,
+    this.bigColor,
+  });
+
+  final String title;
+  final IconData icon;
+  final String big;
+  final String sub;
+  final Color? bigColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .05,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                icon,
+                size: 16,
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 7),
+          Text(
+            big,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: bigColor ?? Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 异常明细（仅在有异常时出现）。
+class _AbnormalList extends StatelessWidget {
+  const _AbnormalList({required this.data});
+
+  final BoardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    if (data.attendance.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '异常明细',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final r in data.attendance)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Text(r.name ?? '#${r.studentId}'),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .error
+                          .withValues(alpha: .1),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${kSlotLabels[r.slot] ?? r.slot}'
+                      '${kStatusLabels[r.status] ?? r.status}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  if (r.note != null && r.note!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        r.note!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
