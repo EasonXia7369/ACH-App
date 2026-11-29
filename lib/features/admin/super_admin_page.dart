@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -195,6 +198,42 @@ class _SuperAdminPageState extends ConsumerState<SuperAdminPage> {
     );
   }
 
+  Future<void> _importLegacy() async {
+    final picked = await fp.FilePicker.pickFiles(
+      type: fp.FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (picked.isEmpty) return;
+    final file = picked.single;
+    if (file.path == null) return;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认导入旧数据？'),
+        content: Text('将解析 ${file.name} 并写入为演示班级数据。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(
+      () async {
+        final text = await File(file.path!).readAsString();
+        await ref.read(adminRepositoryProvider).importLegacy(text);
+      },
+      '旧数据已导入',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -283,6 +322,16 @@ class _SuperAdminPageState extends ConsumerState<SuperAdminPage> {
                     ),
                     child: const Text(
                       '输入班级 ID 与目标教师 ID 完成转让（班级列表可在校管理或班级名下查看）。',
+                    ),
+                  ),
+                  _Section(
+                    title: '旧数据导入',
+                    action: TextButton(
+                      onPressed: _busy ? null : _importLegacy,
+                      child: const Text('选择导出 JSON'),
+                    ),
+                    child: const Text(
+                      '上传旧考勤 demo 的导出 JSON，导入为演示班级数据。',
                     ),
                   ),
                 ],

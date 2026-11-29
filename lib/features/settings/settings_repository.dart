@@ -91,6 +91,15 @@ class SettingsRepository {
     );
   }
 
+  /// 恢复备份（服务端校验 class.id 一致，不可撤销）。
+  Future<void> restore(int classId, String backupJson) async {
+    await _dio.put(
+      '/api/classes/$classId/restore',
+      data: backupJson,
+      options: Options(headers: {'Content-Type': 'application/json'}),
+    );
+  }
+
   Future<List<AuditLog>> audit(int classId, {int limit = 200}) async {
     final r = await _dio.get(
       '/api/classes/$classId/audit',

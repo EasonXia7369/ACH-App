@@ -1,10 +1,15 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/api/api_client.dart';
+import '../board/board_providers.dart';
 import '../class/class_providers.dart';
 import '../messages/messages_repository.dart' show quickPhrasesProvider;
 import 'settings_repository.dart';
@@ -261,9 +266,25 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.cloud_download_outlined),
                   title: const Text('备份班级数据'),
-                  subtitle: const Text('导出全量 JSON 并分享（恢复请在 Web 端操作）'),
+                  subtitle: const Text('导出全量 JSON 并分享'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy ? null : _backup,
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.restore),
+                  title: const Text('恢复备份'),
+                  subtitle: const Text('从备份 JSON 覆盖恢复（不可撤销）'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _busy ? null : _restoreBackup,
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.qr_code),
+                  title: const Text('家长二维码'),
+                  subtitle: const Text('展示家长视图入口码，扫码即达'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _showParentQr,
                 ),
               ],
             ),
@@ -337,6 +358,110 @@ class _ClassSettingsPageState extends ConsumerState<ClassSettingsPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _restoreBackup() async {
+    final picked = await fp.FilePicker.pickFiles(
+      type: fp.FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (picked.isEmpty) return;
+    final file = picked.single;
+    if (file.path == null) return;
+    final cls = ref.read(currentClassProvider);
+    if (cls == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认恢复备份？'),
+        content: Text(
+          '将用 ${file.name} 覆盖「${cls.name}」的学生/考勤/请假/作业/值日数据。\n'
+          '此操作不可撤销，仅使用与班级匹配的备份文件。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('恢复'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      final text = await File(file.path!).readAsString();
+      if (!mounted) return;
+      await ref.read(settingsRepositoryProvider).restore(cls.id, text);
+      ref.invalidate(classesProvider);
+      ref.invalidate(classDetailProvider);
+      ref.invalidate(boardDataProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('恢复完成')));
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('恢复失败：${serverError(err)}')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showParentQr() async {
+    final cls = ref.read(currentClassProvider);
+    if (cls == null) return;
+    setState(() => _busy = true);
+    String key = '';
+    String code = cls.classCode ?? '';
+    try {
+      final link =
+          await ref.read(settingsRepositoryProvider).createParentLink(cls.id);
+      key = link.key;
+      code = link.code;
+    } catch (_) {
+      // 拿不到新 key 时退回展示班级码
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${cls.name} · 家长视图'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (key.isNotEmpty)
+              QrImageView(
+                data: 'https://ach.macrostar.top/parent/$key',
+                size: 220,
+                backgroundColor: Colors.white,
+              )
+            else
+              const Text('生成链接失败，仅展示班级码'),
+            const SizedBox(height: 12),
+            SelectableText(
+              key.isEmpty
+                  ? '班级码 $code'
+                  : 'https://ach.macrostar.top/parent/$key\n班级码 $code',
+              textAlign: TextAlign.center,
+              style: Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _saveSubjects() async {

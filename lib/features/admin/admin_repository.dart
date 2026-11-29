@@ -211,6 +211,15 @@ class AdminRepository {
       data: {'teacher_id': teacherId},
     );
   }
+
+  /// 旧 demo 数据导入（上传导出 JSON 原体）。
+  Future<void> importLegacy(String jsonText) async {
+    await _dio.post(
+      '/api/admin/import-legacy',
+      data: jsonText,
+      options: Options(headers: {'Content-Type': 'application/json'}),
+    );
+  }
 }
 
 final adminRepositoryProvider = Provider<AdminRepository>(
