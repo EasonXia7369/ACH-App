@@ -216,23 +216,25 @@ class _ParentHomePageState extends ConsumerState<ParentHomePage>
 
           return Column(
             children: [
+              if (!data.isBound)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: _BindBanner(
+                    onBind: () => _bind(
+                      ref.read(parentSessionProvider.notifier),
+                      widget.keyId,
+                    ),
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                 child: Row(
                   children: [
                     Text(
-                      '${data.day} · ${data.isBound ? '已绑定 ${data.boundStudent!.name}' : '未绑定孩子（脱敏视图）'}',
+                      '${data.day}'
+                      '${data.isBound ? ' · 已绑定 ${data.boundStudent!.name}' : ' · 未绑定（脱敏视图）'}',
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
-                    const Spacer(),
-                    if (!data.isBound)
-                      TextButton(
-                        onPressed: () => _bind(
-                          ref.read(parentSessionProvider.notifier),
-                          widget.keyId,
-                        ),
-                        child: const Text('绑定孩子'),
-                      ),
                   ],
                 ),
               ),
@@ -492,9 +494,7 @@ class _MessagesTab extends StatelessWidget {
                                 ),
                                 decoration: BoxDecoration(
                                   color: mine
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .primaryContainer
+                                      ? kParentAmber.withValues(alpha: .14)
                                       : Theme.of(context)
                                           .colorScheme
                                           .surfaceContainerHighest,
@@ -516,9 +516,11 @@ class _MessagesTab extends StatelessWidget {
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
+                                            color: mine
+                                                ? kParentAmber
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
                                           ),
                                     ),
                                     Text(m.body),
@@ -583,6 +585,68 @@ class _MessagesTab extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+
+/// 家长身份辅助色（暖琥珀）：老师看数据用 cyan，家长看孩子用 amber。
+const kParentAmber = Color(0xFFB45309);
+
+class _BindBanner extends StatelessWidget {
+  const _BindBanner({required this.onBind});
+
+  final VoidCallback onBind;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kParentAmber.withValues(alpha: .08),
+        border: Border.all(color: kParentAmber.withValues(alpha: .35)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.auto_awesome_outlined,
+            size: 19,
+            color: kParentAmber,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '绑定孩子后可看本人考勤、成绩与 AI 点评',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: kParentAmber,
+                height: 1.4,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: onBind,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: kParentAmber,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                '去绑定',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
