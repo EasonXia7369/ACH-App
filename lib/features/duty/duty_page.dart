@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../board/board_providers.dart';
 import '../class/class_providers.dart';
@@ -218,12 +219,27 @@ class _DayCard extends ConsumerWidget {
           DutyMember(studentId: s.id, name: s.name),
     ];
     try {
+      final oldMembers = List<DutyMember>.from(members);
       await ref.read(dutyRepositoryProvider).saveDay(
             cls.id,
             weekStart: weekStartOf(day),
             weekday: weekday,
             members: newMembers,
           );
+      ref.read(undoManagerProvider.notifier).push(
+        '${_names[weekday - 1]}（${formatDate(day).substring(5)}）排班',
+        () async {
+          await ref.read(dutyRepositoryProvider).saveDay(
+                cls.id,
+                weekStart: weekStartOf(day),
+                weekday: weekday,
+                members: oldMembers,
+              );
+          ref.invalidate(dutyWeekProvider);
+          ref.invalidate(boardDataProvider);
+        },
+        kind: 'duty',
+      );
       ref.invalidate(dutyWeekProvider);
       ref.invalidate(boardDataProvider);
     } catch (err) {

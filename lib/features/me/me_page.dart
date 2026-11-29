@@ -200,6 +200,18 @@ class _MePageState extends ConsumerState<MePage> {
             subtitle: '改名 / 科目 / 学生密码 / 家长码 / 备份 / 审计',
             onTap: () => context.push('/settings'),
           ),
+          _NavItem(
+            icon: Icons.table_chart_outlined,
+            title: '课程表',
+            subtitle: '整周课表编辑 / CSES 导入导出',
+            onTap: () => context.push('/timetable'),
+          ),
+          _NavItem(
+            icon: Icons.history,
+            title: '撤销历史',
+            subtitle: '最近 30 步操作可回退',
+            onTap: () => context.push('/undo-history'),
+          ),
           const SizedBox(height: 16),
           Text('账号', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),

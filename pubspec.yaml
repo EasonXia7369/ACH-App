@@ -48,6 +48,9 @@ dependencies:
   record: ^7.2.0
   audioplayers: ^6.8.1
   package_info_plus: ^10.2.2
+  yaml: ^3.1.4
+  file_picker: ^13.4.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

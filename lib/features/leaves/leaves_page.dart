@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../board/board_providers.dart';
 import '../class/class_providers.dart';
@@ -150,13 +151,27 @@ class LeavesPage extends ConsumerWidget {
     final cls = ref.read(currentClassProvider);
     if (cls == null) return;
     try {
-      await ref.read(leavesRepositoryProvider).create(
+      final leaveId = await ref.read(leavesRepositoryProvider).create(
             cls.id,
             studentId: studentId,
             fromDay: formatDate(from),
             toDay: formatDate(finalTo),
             reason: reason,
           );
+      final detail = ref.read(classDetailProvider).value;
+      final studentName = detail?.students
+          .where((s) => s.id == studentId)
+          .map((s) => s.name)
+          .firstOrNull;
+      ref.read(undoManagerProvider.notifier).push(
+        '登记请假 · ${studentName ?? '学生'} $from',
+        () async {
+          await ref.read(leavesRepositoryProvider).delete(cls.id, leaveId);
+          ref.invalidate(leavesProvider);
+          ref.invalidate(boardDataProvider);
+        },
+        kind: 'leave',
+      );
       ref.invalidate(leavesProvider);
       ref.invalidate(boardDataProvider);
     } catch (err) {
@@ -313,6 +328,22 @@ class _LeaveCard extends ConsumerWidget {
     if (ok != true) return;
     try {
       await ref.read(leavesRepositoryProvider).delete(cls.id, leave.id);
+      // 撤销=重建（教师登记直接 approved；原单若 pending 则恢复后仍待审批）。
+      ref.read(undoManagerProvider.notifier).push(
+        '删除请假单 · ${leave.name}',
+        () async {
+          await ref.read(leavesRepositoryProvider).create(
+                cls.id,
+                studentId: leave.studentId,
+                fromDay: leave.fromDay,
+                toDay: leave.toDay,
+                reason: leave.reason,
+              );
+          ref.invalidate(leavesProvider);
+          ref.invalidate(boardDataProvider);
+        },
+        kind: 'leave',
+      );
       ref.invalidate(leavesProvider);
       ref.invalidate(boardDataProvider);
     } catch (err) {

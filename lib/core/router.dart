@@ -24,7 +24,9 @@ import '../features/report/report_page.dart';
 import '../features/settings/audit_page.dart';
 import '../features/settings/class_settings_page.dart';
 import '../features/shell/app_shell.dart';
+import '../features/shell/undo_bar.dart';
 import '../features/students/students_page.dart';
+import '../features/timetable/timetable_page.dart';
 
 /// 登录守卫 + 五分区底部导航路由。
 final routerProvider = Provider<GoRouter>((ref) {
@@ -167,6 +169,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/super-admin',
         builder: (_, _) => const SuperAdminPage(),
+      ),
+      GoRoute(
+        path: '/undo-history',
+        builder: (_, _) => const UndoHistoryPage(),
+      ),
+      GoRoute(
+        path: '/timetable',
+        builder: (_, _) => const TimetablePage(),
       ),
     ],
   );

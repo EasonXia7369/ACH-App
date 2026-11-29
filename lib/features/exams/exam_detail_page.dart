@@ -766,9 +766,29 @@ class _ScoreEntryPageState extends ConsumerState<ScoreEntryPage> {
         ),
     ];
     try {
+      // 撤销快照：保存前的完整旧分数矩阵。
+      final oldRows = <ScoreRow>[
+        for (final s in d.students)
+          ScoreRow(
+            studentId: s.id,
+            scores: {
+              for (final sub in d.exam.subjects) sub.subject: s.scores[sub.subject],
+            },
+          ),
+      ];
       await ref
           .read(examsRepositoryProvider)
           .saveScores(cls.id, d.exam.id, rows);
+      ref.read(undoManagerProvider.notifier).push(
+        '${d.exam.name} · 录分',
+        () async {
+          await ref
+              .read(examsRepositoryProvider)
+              .saveScores(cls.id, d.exam.id, oldRows);
+          ref.invalidate(examDetailProvider(d.exam.id));
+        },
+        kind: 'exam',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('成绩已保存')));

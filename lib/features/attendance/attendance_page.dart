@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../board/board_providers.dart';
 import '../class/class_providers.dart';
@@ -217,6 +218,16 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     if (classId == null || _edits.isEmpty) return;
     setState(() => _busy = true);
     try {
+      // 撤销快照：改动格的旧状态（写回时 present=清除异常）。
+      final oldRecords =
+          ref.read(attendanceDayProvider(_dayStr)).valueOrNull ?? const [];
+      final oldByKey = <String, String>{
+        for (final r in oldRecords) '${r.studentId}/${r.slot}': r.status,
+      };
+      final snapshot = {
+        for (final key in _edits.keys) key: oldByKey[key] ?? 'present',
+      };
+
       await ref.read(attendanceRepositoryProvider).save(
             classId,
             _dayStr,
@@ -228,6 +239,26 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                   status: e.value,
                 ),
             ],
+          );
+      ref.read(undoManagerProvider.notifier).push(
+            '$_dayStr · ${_edits.length} 处状态修改',
+            () async {
+              await ref.read(attendanceRepositoryProvider).save(
+                    classId,
+                    _dayStr,
+                    [
+                      for (final e in snapshot.entries)
+                        AttendanceEntry(
+                          studentId: int.parse(e.key.split('/')[0]),
+                          slot: e.key.split('/')[1],
+                          status: e.value,
+                        ),
+                    ],
+                  );
+              ref.invalidate(attendanceDayProvider(_dayStr));
+              ref.invalidate(boardDataProvider);
+            },
+            kind: 'attendance',
           );
       ref.invalidate(attendanceDayProvider(_dayStr));
       ref.invalidate(boardDataProvider);

@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/undo.dart';
 import '../../core/utils/dates.dart';
 import '../board/board_providers.dart';
 import '../class/class_providers.dart';
@@ -83,6 +84,13 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     if (cls == null || _dirty.isEmpty) return;
     setState(() => _busy = true);
     try {
+      // 撤销快照：改动科目的旧内容（空串=清空）。
+      final dataBefore = ref.read(homeworkDayProvider(_dayStr)).valueOrNull;
+      final snapshot = <String, String>{
+        for (final subject in _dirty)
+          subject: dataBefore?.contentOf(subject) ?? '',
+      };
+
       for (final subject in _dirty) {
         await ref.read(homeworkRepositoryProvider).putTask(
               cls.id,
@@ -91,6 +99,22 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
               content: _taskControllers[subject]?.text.trim() ?? '',
             );
       }
+      ref.read(undoManagerProvider.notifier).push(
+            '$_dayStr · ${_dirty.join('、')} 布置内容',
+            () async {
+              for (final e in snapshot.entries) {
+                await ref.read(homeworkRepositoryProvider).putTask(
+                      cls.id,
+                      day: _dayStr,
+                      subject: e.key,
+                      content: e.value,
+                    );
+              }
+              ref.invalidate(homeworkDayProvider(_dayStr));
+              ref.invalidate(boardDataProvider);
+            },
+            kind: 'homework',
+          );
       ref.invalidate(homeworkDayProvider(_dayStr));
       ref.invalidate(boardDataProvider);
       if (mounted) {
@@ -182,6 +206,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     final cls = ref.read(currentClassProvider);
     if (cls == null) return;
     try {
+      final oldMissing = List<int>.from(record.missing);
       await ref.read(homeworkRepositoryProvider).putRecord(
             cls.id,
             day: record.day,
@@ -189,6 +214,21 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             itemNo: record.itemNo,
             missing: selected.toList(),
           );
+      ref.read(undoManagerProvider.notifier).push(
+        '${record.subject} ${record.itemNo == 0 ? '' : '第${record.itemNo}项'} · 未交名单',
+        () async {
+          await ref.read(homeworkRepositoryProvider).putRecord(
+                cls.id,
+                day: record.day,
+                subject: record.subject,
+                itemNo: record.itemNo,
+                missing: oldMissing,
+              );
+          ref.invalidate(homeworkDayProvider(record.day));
+          ref.invalidate(boardDataProvider);
+        },
+        kind: 'homework',
+      );
       ref.invalidate(homeworkDayProvider(_dayStr));
       ref.invalidate(boardDataProvider);
     } catch (err) {
@@ -266,6 +306,19 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             itemNo: itemNo,
             missing: const [],
           );
+      ref.read(undoManagerProvider.notifier).push(
+        '新增未交项 · $subject 第$itemNo 项',
+        () async {
+          await ref.read(homeworkRepositoryProvider).deleteRecord(
+                cls.id,
+                day: _dayStr,
+                subject: subject,
+                itemNo: itemNo,
+              );
+          ref.invalidate(homeworkDayProvider(_dayStr));
+        },
+        kind: 'homework',
+      );
       ref.invalidate(homeworkDayProvider(_dayStr));
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final data = ref.read(homeworkDayProvider(_dayStr)).value;
@@ -293,6 +346,21 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             subject: record.subject,
             itemNo: record.itemNo,
           );
+      ref.read(undoManagerProvider.notifier).push(
+        '删除未交项 · ${record.subject} ${record.itemNo == 0 ? '' : '第${record.itemNo}项'}',
+        () async {
+          // 软删后重建同名目名单（标题不回传，用原值写回）。
+          await ref.read(homeworkRepositoryProvider).putRecord(
+                cls.id,
+                day: record.day,
+                subject: record.subject,
+                itemNo: record.itemNo,
+                missing: record.missing,
+              );
+          ref.invalidate(homeworkDayProvider(record.day));
+        },
+        kind: 'homework',
+      );
       ref.invalidate(homeworkDayProvider(_dayStr));
     } catch (err) {
       if (mounted) {
