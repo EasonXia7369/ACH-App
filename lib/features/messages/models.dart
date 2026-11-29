@@ -10,6 +10,7 @@ class ChatMessage {
     required this.body,
     this.popup = false,
     this.hasMedia = false,
+    this.mediaDurationMs = 0,
     required this.createdAt,
   });
 
@@ -20,6 +21,7 @@ class ChatMessage {
   final String body;
   final bool popup;
   final bool hasMedia;
+  final int mediaDurationMs;
   final String createdAt;
 
   bool get isTeacher => senderRole == 'teacher';

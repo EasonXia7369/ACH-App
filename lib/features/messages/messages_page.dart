@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -75,8 +76,20 @@ class _MessagesPageState extends ConsumerState<MessagesPage>
       if (mounted) setState(() => _replyTo = null);
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('发送失败：${serverError(err)}')));
+        if (err is DioException &&
+            (err.type == DioExceptionType.connectionError ||
+                err.type == DioExceptionType.connectionTimeout ||
+                err.type == DioExceptionType.receiveTimeout)) {
+          // 网络不通：入离线队列，恢复后自动重发。
+          await ref.read(outboxProvider.notifier).enqueue(text);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('当前离线，消息已排队待发')),
+          );
+        } else {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('发送失败：${serverError(err)}')));
+        }
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -218,6 +231,15 @@ class _MessagesPageState extends ConsumerState<MessagesPage>
 
   @override
   Widget build(BuildContext context) {
+    // 打开消息页即标记已读（角标消除）。
+    ref.listen(chatMessagesProvider, (prev, next) {
+      final latest = next.value?.lastOrNull?.id ?? 0;
+      if (latest > 0) {
+        ref.read(chatSeenProvider.notifier).markSeen(latest);
+      }
+    });
+    final outbox = ref.watch(outboxProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('消息'),
@@ -228,6 +250,19 @@ class _MessagesPageState extends ConsumerState<MessagesPage>
       ),
       body: Column(
         children: [
+          if (outbox.isNotEmpty)
+            Material(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.outbox),
+                title: Text('有 ${outbox.length} 条离线待发消息'),
+                trailing: TextButton(
+                  onPressed: () => ref.read(outboxProvider.notifier).flush(),
+                  child: const Text('立即重发'),
+                ),
+              ),
+            ),
           Expanded(
             child: TabBarView(
               controller: _tab,
@@ -433,6 +468,45 @@ class _Bubble extends StatelessWidget {
   final VoidCallback onPlayVoice;
   final VoidCallback onLongPress;
 
+  Future<void> _showImageFullscreen(
+    BuildContext context,
+    List<int> bytes,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (dialogContext) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                maxScale: 4,
+                child: Image.memory(
+                  Uint8List.fromList(bytes),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Text(
+                    '[图片加载失败]',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = message;
@@ -478,14 +552,20 @@ class _Bubble extends StatelessWidget {
                           ),
                           error: (e, _) => Text('[图片加载失败]',
                               style: Theme.of(context).textTheme.bodySmall),
-                          data: (bytes) => ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.memory(
-                              Uint8List.fromList(bytes),
-                              width: 160,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const Text('[图片]'),
+                          data: (bytes) => GestureDetector(
+                            onTap: () => _showImageFullscreen(
+                              context,
+                              bytes,
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(
+                                Uint8List.fromList(bytes),
+                                width: 160,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const Text('[图片]'),
+                              ),
                             ),
                           ),
                         );
@@ -502,7 +582,10 @@ class _Bubble extends StatelessWidget {
                             color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 6),
-                          const Text('播放语音'),
+                          Text(
+                            '播放语音'
+                            '${m.mediaDurationMs > 0 ? ' ${m.mediaDurationMs ~/ 1000}″' : ''}',
+                          ),
                         ],
                       ),
                     ),

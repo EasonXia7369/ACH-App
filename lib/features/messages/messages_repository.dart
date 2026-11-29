@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -210,6 +211,16 @@ class RealtimeService {
       final type = event['type'];
       switch (type) {
         case 'message':
+          _ref.invalidate(chatMessagesProvider);
+          // 大屏弹卡消息：解析并投递给壳层全屏展示。
+          try {
+            final msg = ChatMessage.fromJson(
+              Map<String, dynamic>.from(event['message'] as Map),
+            );
+            if (msg.popup) {
+              _ref.read(popupMessageProvider.notifier).emit(msg);
+            }
+          } catch (_) {}
         case 'message-deleted':
           _ref.invalidate(chatMessagesProvider);
         case 'parent-message':
@@ -236,6 +247,98 @@ class RealtimeService {
     disconnect();
   }
 }
+
+/// 全屏弹卡消息事件（壳层监听展示，关闭后 consume）。
+class PopupMessageNotifier extends Notifier<ChatMessage?> {
+  @override
+  ChatMessage? build() => null;
+
+  void emit(ChatMessage m) => state = m;
+
+  void consume() => state = null;
+}
+
+final popupMessageProvider =
+    NotifierProvider<PopupMessageNotifier, ChatMessage?>(PopupMessageNotifier.new);
+
+/// 班级聊天已读水位（ark-seen-{classId}，切班自动重载）。
+class ChatSeen extends Notifier<int> {
+  @override
+  int build() {
+    final classId = ref.watch(currentClassIdProvider);
+    _restore(classId);
+    return 0;
+  }
+
+  static const _kPrefix = 'ark-seen-';
+
+  Future<void> _restore(int? classId) async {
+    if (classId == null) return;
+    final p = await SharedPreferences.getInstance();
+    final saved = p.getInt('$_kPrefix\$classId');
+    if (saved != null && saved > state) state = saved;
+  }
+
+  void markSeen(int latest) {
+    if (latest <= state) return;
+    state = latest;
+    final classId = ref.read(currentClassIdProvider);
+    if (classId != null) {
+      SharedPreferences.getInstance().then((p) => p.setInt('$_kPrefix\$classId', latest));
+    }
+  }
+}
+
+final chatSeenProvider = NotifierProvider<ChatSeen, int>(ChatSeen.new);
+
+/// 离线待发队列（仅文字；网络失败自动入队，恢复后 flush 重发）。
+class Outbox extends Notifier<List<String>> {
+  @override
+  List<String> build() {
+    _restore();
+    return [];
+  }
+
+  static const _kQueue = 'ark-msg-queue';
+
+  Future<void> _restore() async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString(_kQueue);
+    if (raw != null) {
+      try {
+        state = (jsonDecode(raw) as List<dynamic>).cast<String>();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _persist() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kQueue, jsonEncode(state));
+  }
+
+  Future<void> enqueue(String body) async {
+    state = [...state, body];
+    await _persist();
+  }
+
+  Future<void> flush() async {
+    if (state.isEmpty) return;
+    final cls = ref.read(currentClassProvider);
+    if (cls == null) return;
+    final remaining = <String>[];
+    for (final body in state) {
+      try {
+        await ref.read(messagesRepositoryProvider).sendText(cls.id, body);
+      } catch (_) {
+        remaining.add(body);
+      }
+    }
+    state = remaining;
+    await _persist();
+  }
+}
+
+final outboxProvider = NotifierProvider<Outbox, List<String>>(Outbox.new);
 
 /// 媒体字节缓存（内存）：msgId → PNG/WebM bytes。
 final mediaBytesProvider =
