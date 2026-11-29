@@ -168,6 +168,12 @@ class _MePageState extends ConsumerState<MePage> {
             subtitle: '按周查看与排班',
             onTap: () => context.push('/duty'),
           ),
+          _NavItem(
+            icon: Icons.description_outlined,
+            title: '周报 / 月报',
+            subtitle: '汇总长图 + AI 总结，可直接分享家长群',
+            onTap: () => context.push('/report'),
+          ),
           const SizedBox(height: 16),
           Text('账号', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),

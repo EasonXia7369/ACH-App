@@ -14,6 +14,7 @@ import '../features/homework/homework_page.dart';
 import '../features/leaves/leaves_page.dart';
 import '../features/me/me_page.dart';
 import '../features/messages/messages_page.dart';
+import '../features/report/report_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/students/students_page.dart';
 
@@ -122,6 +123,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/attendance/stats',
         builder: (_, _) => const AttendanceStatsPage(),
+      ),
+      GoRoute(
+        path: '/report',
+        builder: (_, _) => const ReportPage(),
       ),
     ],
   );
