@@ -98,11 +98,16 @@ class StudentsPage extends ConsumerWidget {
                                     value: 'rename',
                                     child: Text('改名'),
                                   ),
+                                  const PopupMenuItem(
+                                    value: 'unbind',
+                                    child: Text('解绑家长'),
+                                  ),
                                 ],
                                 onSelected: (v) => switch (v) {
                                   'deactivate' => _toggleActive(ref, s, false),
                                   'activate' => _toggleActive(ref, s, true),
                                   'rename' => _rename(context, ref, s),
+                                  'unbind' => _unbind(context, ref, s),
                                   _ => null,
                                 },
                               ),
@@ -126,6 +131,47 @@ class StudentsPage extends ConsumerWidget {
           s.id,
           active: active,
         ).then((_) => ref.invalidate(classDetailProvider));
+  }
+
+  Future<void> _unbind(
+    BuildContext context,
+    WidgetRef ref,
+    StudentBrief s,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('解绑 ${s.name} 的家长？'),
+        content: const Text('该学生的全部家长令牌将被撤销，家长需重新绑定。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('解绑'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final cls = ref.read(currentClassProvider);
+    if (cls == null) return;
+    try {
+      await ref
+          .read(studentsRepositoryProvider)
+          .unbindParents(cls.id, s.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已解绑')));
+      }
+    } catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('解绑失败：${serverError(err)}')));
+      }
+    }
   }
 
   Future<void> _rename(

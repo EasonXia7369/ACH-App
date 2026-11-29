@@ -60,6 +60,11 @@ class StudentsRepository {
       data: {'tail': tail},
     );
   }
+
+  /// 解绑家长（撤销其全部家长令牌）。
+  Future<void> unbindParents(int classId, int studentId) async {
+    await _dio.post('/api/classes/$classId/students/$studentId/unbind');
+  }
 }
 
 final studentsRepositoryProvider = Provider<StudentsRepository>(

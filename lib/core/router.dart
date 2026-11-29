@@ -2,6 +2,9 @@ import 'package:flutter/widgets.dart' show ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/admin/grades_summary_page.dart';
+import '../features/admin/school_admin_page.dart';
+import '../features/admin/super_admin_page.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/activate_page.dart';
 import '../features/auth/login_page.dart';
@@ -152,6 +155,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/about',
         builder: (_, _) => const AboutPage(),
+      ),
+      GoRoute(
+        path: '/grades',
+        builder: (_, _) => const GradesSummaryPage(),
+      ),
+      GoRoute(
+        path: '/school-admin',
+        builder: (_, _) => const SchoolAdminPage(),
+      ),
+      GoRoute(
+        path: '/super-admin',
+        builder: (_, _) => const SuperAdminPage(),
       ),
     ],
   );

@@ -157,6 +157,26 @@ class _MePageState extends ConsumerState<MePage> {
           Text('管理', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
           _NavItem(
+            icon: Icons.groups_outlined,
+            title: '年级汇总',
+            subtitle: '各班出勤对比与当日作业',
+            onTap: () => context.push('/grades'),
+          ),
+          if (user?.isAdmin == true)
+            _NavItem(
+              icon: Icons.school_outlined,
+              title: '校管理',
+              subtitle: '教师 / 年级 / 班级 / 邀请码 / 校审计',
+              onTap: () => context.push('/school-admin'),
+            ),
+          if (user?.isAdmin == true && user?.schoolId == null)
+            _NavItem(
+              icon: Icons.public,
+              title: '平台管理',
+              subtitle: '学校 / 全局邀请码 / 全部账号 / 班级转让',
+              onTap: () => context.push('/super-admin'),
+            ),
+          _NavItem(
             icon: Icons.people_outline,
             title: '学生管理',
             subtitle: '名单 / 学号 / 身份证尾 / 批量导入',
