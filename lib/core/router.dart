@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/auth_controller.dart';
+import '../features/auth/activate_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/attendance/attendance_page.dart';
 import '../features/attendance/attendance_stats_page.dart';
@@ -13,6 +14,7 @@ import '../features/exams/exams_page.dart';
 import '../features/exams/trend_page.dart';
 import '../features/homework/homework_page.dart';
 import '../features/leaves/leaves_page.dart';
+import '../features/me/about_page.dart';
 import '../features/me/me_page.dart';
 import '../features/messages/messages_page.dart';
 import '../features/report/report_page.dart';
@@ -142,6 +144,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings/audit',
         builder: (_, _) => const AuditPage(),
+      ),
+      GoRoute(
+        path: '/activate',
+        builder: (_, _) => const ActivatePage(),
+      ),
+      GoRoute(
+        path: '/about',
+        builder: (_, _) => const AboutPage(),
       ),
     ],
   );

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../class/class_providers.dart';
 import '../class/models.dart';
 import 'board_providers.dart';
+import 'quote_providers.dart';
 
 /// 首页看板：今日值日生 / 课程 / 作业 / 考勤异常。
 class BoardPage extends ConsumerWidget {
@@ -77,6 +78,8 @@ class BoardPage extends ConsumerWidget {
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 12),
+              _QuoteCard(),
+              const SizedBox(height: 14),
               _SectionCard(
                 icon: Icons.groups,
                 title: '今日值日生',
@@ -242,6 +245,38 @@ class BoardPage extends ConsumerWidget {
                   Navigator.of(sheetContext).pop();
                 },
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 每日寄语卡（builtin 池或一言，按日期稳定）。
+class _QuoteCard extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final quote = ref.watch(dailyQuoteProvider).value;
+    if (quote == null || quote.isEmpty) return const SizedBox.shrink();
+    return M3ECard(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(
+              Icons.format_quote,
+              size: 18,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                quote,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontStyle: FontStyle.italic,
+                    ),
+              ),
+            ),
           ],
         ),
       ),

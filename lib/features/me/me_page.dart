@@ -198,6 +198,12 @@ class _MePageState extends ConsumerState<MePage> {
           Text('状态', style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 6),
           _NavItem(
+            icon: Icons.info_outline,
+            title: '关于 Ark Class Hub',
+            subtitle: '版本 / 后端健康 / 版权',
+            onTap: () => context.push('/about'),
+          ),
+          _NavItem(
             icon: Icons.wifi_tethering,
             title: '后端服务',
             subtitle: _backendOk ? '已连接 arkapi.macrostar.top' : '未连接',

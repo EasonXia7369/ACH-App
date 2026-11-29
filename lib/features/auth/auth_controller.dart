@@ -51,6 +51,14 @@ class AuthController extends AsyncNotifier<AuthState?> {
     state = AsyncData(AuthState(user: r.user, consent: r.consent));
   }
 
+  /// 邀请码激活并登录。
+  Future<void> activate(String code, String name, String password) async {
+    final r =
+        await ref.read(authRepositoryProvider).activate(code, name, password);
+    await ref.read(tokenStoreProvider).saveSession(r.token, r.user);
+    state = AsyncData(AuthState(user: r.user, consent: r.consent));
+  }
+
   /// 同意协议并更新本地状态。
   Future<void> agreeConsent() async {
     final current = state.value;

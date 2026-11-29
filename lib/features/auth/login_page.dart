@@ -117,7 +117,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         : const Icon(Icons.login),
                     label: const Text('登录'),
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () => context.push('/activate'),
+                    child: const Text('有邀请码？激活新账号'),
+                  ),
+                  const SizedBox(height: 32),
                 ],
             ),
           ),

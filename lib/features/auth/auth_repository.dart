@@ -18,6 +18,19 @@ class AuthRepository {
     return LoginResult.fromJson(asMap(r.data));
   }
 
+  /// 邀请码激活新账号（role 取邀请码或 admin）。
+  Future<LoginResult> activate(
+    String code,
+    String name,
+    String password,
+  ) async {
+    final r = await _dio.post(
+      '/api/auth/activate',
+      data: {'code': code, 'name': name, 'password': password},
+    );
+    return LoginResult.fromJson(asMap(r.data));
+  }
+
   Future<MeResult> me() async {
     final r = await _dio.get('/api/auth/me');
     return MeResult.fromJson(asMap(r.data));
