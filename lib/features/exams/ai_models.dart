@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // AI 相关域模型：考试总结 / 逐生点评 / 智能导入。
 
 class ExamSummaryData {
@@ -202,7 +203,7 @@ class ImportRow {
         studentId: json['student_id'] == null
             ? null
             : (json['student_id'] as num).toInt(),
-        matched: json['matched'] as bool? ?? false,
+        matched: jsonBool(json['matched']) ?? false,
         scores: (json['scores'] as Map<String, dynamic>? ?? const {}).map(
           (k, v) => MapEntry(k, v == null ? null : (v as num).toInt()),
         ),

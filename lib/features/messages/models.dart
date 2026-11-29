@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 消息域模型：班级聊天 + 家长留言。本轮只做文字；图片/语音媒体后续接入。
 
 class ChatMessage {
@@ -30,8 +31,8 @@ class ChatMessage {
         senderName: json['sender_name'] as String,
         kind: json['kind'] as String,
         body: json['body'] as String? ?? '',
-        popup: json['popup'] as bool? ?? false,
-        hasMedia: json['has_media'] as bool? ?? false,
+        popup: jsonBool(json['popup']) ?? false,
+        hasMedia: jsonBool(json['has_media']) ?? false,
         createdAt: json['created_at'] as String? ?? '',
       );
 }

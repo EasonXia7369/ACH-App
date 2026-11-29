@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 考试与成绩域模型。`scores` 的键是科目名，值可空（null = 缺考，不落库）。
 
 class ExamSubject {
@@ -90,7 +91,7 @@ class ExamStudent {
       id: (json['id'] as num).toInt(),
       name: json['name'] as String,
       seq: json['seq'] as int? ?? 0,
-      active: json['active'] as bool? ?? true,
+      active: jsonBool(json['active']) ?? true,
       scores: parseScores(json['scores']),
       ranks: parseRanks(json['ranks']),
       total: json['total'] == null ? null : (json['total'] as num).toInt(),

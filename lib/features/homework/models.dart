@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 作业域模型。「作业布置」一天一科一条内容；「未交名单」同科同天可有 0~9 号多项。
 
 class HwRecord {
@@ -29,6 +30,6 @@ class HwRecord {
         missing: (json['missing'] as List<dynamic>? ?? const [])
             .map((e) => (e as num).toInt())
             .toList(),
-        deleted: json['deleted'] as bool? ?? false,
+        deleted: jsonBool(json['deleted']) ?? false,
       );
 }

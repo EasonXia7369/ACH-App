@@ -351,8 +351,13 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                                     labelText: subject,
                                     border: const OutlineInputBorder(),
                                   ),
-                                  onChanged: (_) =>
-                                      setState(() => _dirty.add(subject)),
+                                  onChanged: (_) {
+                                    // 只在「该科目首次变脏」时整页重建一次，
+                                    // 后续击键不再触发 setState（否则逐键全页重建导致掉帧）。
+                                    if (_dirty.add(subject) && mounted) {
+                                      setState(() {});
+                                    }
+                                  },
                                 ),
                               ),
                           ],

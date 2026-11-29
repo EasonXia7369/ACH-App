@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 班级域模型：看板/作业/考勤共用。
 
 class ClassInfo {
@@ -61,7 +62,7 @@ class StudentBrief {
         id: (json['id'] as num).toInt(),
         name: json['name'] as String,
         seq: json['seq'] as int? ?? 0,
-        active: json['active'] as bool? ?? true,
+        active: jsonBool(json['active']) ?? true,
         studentNo: json['student_no'] as String?,
       );
 }

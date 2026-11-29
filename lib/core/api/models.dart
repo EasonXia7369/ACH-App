@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 服务端基础模型。业务模块的模型随里程碑补充。
 
 class ApiUser {
@@ -48,7 +49,7 @@ class ConsentInfo {
 
   factory ConsentInfo.fromJson(Map<String, dynamic> json) => ConsentInfo(
         version: json['version'] as String,
-        agreed: json['agreed'] as bool? ?? false,
+        agreed: jsonBool(json['agreed']) ?? false,
         consentedAt: json['consented_at'] as String?,
       );
 }

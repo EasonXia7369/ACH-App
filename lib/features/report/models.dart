@@ -1,3 +1,4 @@
+import '../../core/api/json.dart';
 // 周月报域模型：report 聚合端点（GET /api/classes/:id/report?from=&to=）。
 
 class ReportAttendanceRow {
@@ -189,6 +190,6 @@ class ReportSummary {
 
   factory ReportSummary.fromJson(Map<String, dynamic> json) => ReportSummary(
         text: json['text'] as String? ?? '',
-        cached: json['cached'] as bool? ?? false,
+        cached: jsonBool(json['cached']) ?? false,
       );
 }
